@@ -21,7 +21,22 @@ export async function GET() {
     tabelle[nome] = error ? 'ERRORE: ' + error.message : 'ok (' + (count ?? 0) + ' righe)';
   }
 
+   let formaUrl = 'mancante';
+  try {
+    const u = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL);
+    formaUrl = {
+      protocollo: u.protocol,
+      percorso: u.pathname,
+      finisce_con_punto_supabase_co: u.hostname.endsWith('.supabase.co'),
+      lunghezza_originale: process.env.NEXT_PUBLIC_SUPABASE_URL.length,
+      lunghezza_senza_spazi: process.env.NEXT_PUBLIC_SUPABASE_URL.trim().length,
+    };
+  } catch (e) {
+    formaUrl = 'non e un indirizzo valido';
+  }
+
   return NextResponse.json({
+    url_forma: formaUrl,
     versione: '4.0.0',
     variabili_presenti: variabili,
     chiave_usata: usaChiavePubblica ? 'pubblica' : 'di servizio',

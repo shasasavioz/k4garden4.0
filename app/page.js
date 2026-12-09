@@ -1,11 +1,74 @@
+'use client';
+
+import { useState } from 'react';
+
 export default function Home() {
+  const [nome, setNome] = useState('');
+  const [stato, setStato] = useState('fermo'); // fermo | cerco | fatto | errore
+  const [risposta, setRisposta] = useState(null);
+
+  async function cerca(evento) {
+    evento.preventDefault();
+    const q = nome.trim();
+    if (q.length < 3) return;
+    setStato('cerco');
+    setRisposta(null);
+    try {
+      const r = await fetch('/api/cerca?q=' + encodeURIComponent(q));
+      const dati = await r.json();
+      setRisposta(dati);
+      setStato(dati.errore ? 'errore' : 'fatto');
+    } catch (e) {
+      setRisposta({ errore: 'Non riesco a contattare il server.' });
+      setStato('errore');
+    }
+  }
+
   return (
-    <main className="mx-auto max-w-2xl p-8">
+    <main className="mx-auto max-w-2xl p-6">
       <h1 className="text-3xl font-semibold">K4Garden 4.0</h1>
-      <p className="mt-3 text-sm text-gray-600">
-        Le fondamenta sono pronte. Controlla il collegamento al database su{' '}
-        <a className="underline" href="/api/salute">/api/salute</a>.
-      </p>
+      <p className="mt-1 text-sm text-gray-600">Scrivi il nome di una pianta: COL XR decide il nome accettato.</p>
+
+      <form onSubmit={cerca} className="mt-6 flex gap-2">
+        <input
+          value={nome}
+          onChange={(e) => setNome(e.target.value)}
+          placeholder="es. Potentilla pusilla"
+          className="flex-1 rounded border border-gray-300 px-3 py-2"
+        />
+        <button className="rounded bg-green-800 px-4 py-2 text-white" disabled={stato === 'cerco'}>
+          {stato === 'cerco' ? 'Cerco…' : 'Cerca'}
+        </button>
+      </form>
+
+      {stato === 'errore' && (
+        <p className="mt-6 rounded border border-red-300 bg-red-50 p-3 text-sm text-red-800">
+          {risposta?.errore}
+        </p>
+      )}
+
+      {stato === 'fatto' && risposta && !risposta.trovato && (
+        <p className="mt-6 rounded border border-yellow-300 bg-yellow-50 p-3 text-sm">
+          COL XR non ha una corrispondenza esatta per «{risposta.cercato}». Controlla l&apos;ortografia.
+        </p>
+      )}
+
+      {stato === 'fatto' && risposta?.trovato && (
+        <section className="mt-6 rounded border border-gray-200 bg-white p-4">
+          <h2 className="text-xl">
+            <span className="italic">{risposta.taxon.nome}</span>{' '}
+            <span className="text-gray-600">{risposta.taxon.autore}</span>
+          </h2>
+          <p className="mt-1 text-sm text-gray-600">
+            {risposta.taxon.rango?.toLowerCase()} · {risposta.taxon.famiglia}
+          </p>
+          {risposta.taxon.eraSinonimo && (
+            <p className="mt-2 text-sm text-amber-800">
+              Il nome cercato era un sinonimo: COL XR lo accetta come <span className="italic">{risposta.taxon.nome}</span>.
+            </p>
+          )}
+        </section>
+      )}
     </main>
   );
 }

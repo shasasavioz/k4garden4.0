@@ -47,6 +47,27 @@ export default function Home() {
         </p>
       )}
 
+      {stato === 'fatto' && risposta?.candidati?.length > 1 && (
+        <section className="mt-6 rounded border border-blue-200 bg-blue-50 p-4 text-sm">
+          <p className="font-medium">
+            Attenzione: per «{risposta.cercato}» COL XR conosce {risposta.candidati.length} taxa con questo nome.
+          </p>
+          <ul className="mt-2 space-y-2">
+            {risposta.candidati.map((c) => (
+              <li key={c.chiave} className="rounded border border-blue-100 bg-white p-2">
+                <span className="italic">{c.nome}</span> {c.autore}{' '}
+                <span className="text-gray-500">· {c.rango?.toLowerCase()} · {c.stato?.toLowerCase()}</span>
+                {c.accettatoNome && (
+                  <div className="text-gray-700">
+                    → accettato come <span className="italic">{c.accettatoNome}</span>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {stato === 'fatto' && risposta && !risposta.trovato && (
         <p className="mt-6 rounded border border-yellow-300 bg-yellow-50 p-3 text-sm">
           COL XR non ha una corrispondenza esatta per «{risposta.cercato}». Controlla l&apos;ortografia.

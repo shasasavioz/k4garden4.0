@@ -7,10 +7,15 @@ export default function Home() {
   const [stato, setStato] = useState('fermo'); // fermo | cerco | fatto | errore
   const [risposta, setRisposta] = useState(null);
 
-  async function cerca(evento) {
+  function inviaForm(evento) {
     evento.preventDefault();
-    const q = nome.trim();
+    eseguiRicerca(nome);
+  }
+
+  async function eseguiRicerca(testo) {
+    const q = String(testo || '').trim();
     if (q.length < 3) return;
+    setNome(q);
     setStato('cerco');
     setRisposta(null);
     try {
@@ -29,7 +34,7 @@ export default function Home() {
       <h1 className="text-3xl font-semibold">K4Garden 4.0</h1>
       <p className="mt-1 text-sm text-gray-600">Scrivi il nome di una pianta: COL XR decide il nome accettato.</p>
 
-      <form onSubmit={cerca} className="mt-6 flex gap-2">
+      <form onSubmit={inviaForm} className="mt-6 flex gap-2">
         <input
           value={nome}
           onChange={(e) => setNome(e.target.value)}
@@ -59,8 +64,24 @@ export default function Home() {
                 <span className="text-gray-500">· {c.rango?.toLowerCase()} · {c.stato?.toLowerCase()}</span>
                 {c.accettatoNome && (
                   <div className="text-gray-700">
-                    → accettato come <span className="italic">{c.accettatoNome}</span>
+                    → accettato come <span className="italic">{c.accettatoNome}</span>{' '}
+                    <button
+                      type="button"
+                      onClick={() => eseguiRicerca(c.accettatoNome)}
+                      className="ml-1 rounded border border-green-800 px-2 py-0.5 text-xs text-green-800"
+                    >
+                      Apri
+                    </button>
                   </div>
+                )}
+                {!c.accettatoNome && (
+                  <button
+                    type="button"
+                    onClick={() => eseguiRicerca(c.nomeCompleto)}
+                    className="mt-1 rounded border border-green-800 px-2 py-0.5 text-xs text-green-800"
+                  >
+                    Apri
+                  </button>
                 )}
               </li>
             ))}

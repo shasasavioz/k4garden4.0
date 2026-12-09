@@ -95,7 +95,7 @@ export default function Home() {
         </p>
       )}
 
-      {stato === 'fatto' && risposta?.trovato && (
+           {stato === 'fatto' && risposta?.trovato && (risposta.candidati?.length || 0) <= 1 && (
         <section className="mt-6 rounded border border-gray-200 bg-white p-4">
           <h2 className="text-xl">
             <span className="italic">{risposta.taxon.nome}</span>{' '}

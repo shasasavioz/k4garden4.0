@@ -3,7 +3,7 @@
 // Per vedere la risposta cruda di GBIF (utile per controllare i campi): /api/cerca?q=...&grezzo=1
 import { NextResponse } from 'next/server';
 import { supabaseServer } from '../../../lib/supabase-server';
-import { chiediGBIFGrezzo, taxonAccettato } from '../../../lib/colxr';
+import { chiediGBIFGrezzo, taxonAccettato, candidatiPerNome } from '../../../lib/colxr';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,9 +25,22 @@ export async function GET(richiesta) {
     return NextResponse.json(dati);
   }
 
+  // elenco di tutti i taxa con questo nome (omonimi, autori diversi): se fallisce, la ricerca prosegue lo stesso
+  let candidati = [];
+  let erroreCandidati = null;
+  try {
+    candidati = await candidatiPerNome(q);
+  } catch (e) {
+    erroreCandidati = e.message;
+  }
+
+  if (parametri.get('candidati') === '1') {
+    return NextResponse.json({ cercato: q, candidati, erroreCandidati });
+  }
+
   const t = taxonAccettato(dati);
   if (!t || !t.colKey) {
-    return NextResponse.json({ cercato: q, trovato: false, nota: 'COL XR non ha una corrispondenza esatta.' });
+    return NextResponse.json({ cercato: q, trovato: false, candidati, nota: 'COL XR non ha una corrispondenza esatta.' });
   }
 
   const riga = {
@@ -41,21 +54,10 @@ export async function GET(richiesta) {
     aggiornato_il: new Date().toISOString(),
   };
 
-   const { data: esistente } = await supabaseServer
-    .from('taxa')
-    .select('id')
-    .eq('col_key', t.colKey)
-    .maybeSingle();
-
-  let error;
-  if (esistente) {
-    ({ error } = await supabaseServer.from('taxa').update(riga).eq('id', esistente.id));
-  } else {
-    ({ error } = await supabaseServer.from('taxa').insert(riga));
-  }
+  const { error } = await supabaseServer.from('taxa').upsert(riga, { onConflict: 'col_key' });
   if (error) {
     return NextResponse.json({ errore: 'Salvataggio fallito: ' + error.message, taxon: t }, { status: 500 });
   }
 
-  return NextResponse.json({ cercato: q, trovato: true, salvato: true, taxon: t });
+  return NextResponse.json({ cercato: q, trovato: true, salvato: true, taxon: t, candidati, erroreCandidati });
 }

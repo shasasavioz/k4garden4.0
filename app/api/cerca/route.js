@@ -41,7 +41,18 @@ export async function GET(richiesta) {
     aggiornato_il: new Date().toISOString(),
   };
 
-  const { error } = await supabaseServer.from('taxa').upsert(riga, { onConflict: 'col_key' });
+   const { data: esistente } = await supabaseServer
+    .from('taxa')
+    .select('id')
+    .eq('col_key', t.colKey)
+    .maybeSingle();
+
+  let error;
+  if (esistente) {
+    ({ error } = await supabaseServer.from('taxa').update(riga).eq('id', esistente.id));
+  } else {
+    ({ error } = await supabaseServer.from('taxa').insert(riga));
+  }
   if (error) {
     return NextResponse.json({ errore: 'Salvataggio fallito: ' + error.message, taxon: t }, { status: 500 });
   }

@@ -15,10 +15,10 @@ export async function GET() {
 
   const tabelle = {};
   for (const nome of ['taxa', 'fonti_testi', 'caratteri', 'proposte']) {
-    const { count, error } = await supabaseServer
-      .from(nome)
-      .select('*', { count: 'exact', head: true });
-    tabelle[nome] = error ? 'ERRORE: ' + error.message : 'ok (' + (count ?? 0) + ' righe)';
+    const r = await supabaseServer.from(nome).select('id').limit(1);
+    tabelle[nome] = r.error
+      ? 'ERRORE ' + r.status + ' ' + r.statusText + ' | codice: ' + r.error.code + ' | ' + r.error.message + ' | ' + (r.error.hint || '')
+      : 'ok';
   }
 
    let formaUrl = 'mancante';

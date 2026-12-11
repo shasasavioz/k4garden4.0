@@ -1,117 +1,92 @@
-// /api/fonti?col=77VBG   (col = codice COL del taxon, quello in taxa.col_key)
-// 1) se i testi Plazi di quel taxon sono gia' salvati in "fonti_testi", li legge da li' (veloce);
-// 2) altrimenti li cerca su Plazi, li controlla e li salva. Con &rifai=1 li cerca di nuovo.
-import { NextResponse } from 'next/server';
-import { supabaseServer } from '../../../lib/supabase-server';
-import { cercaPlazi, valutaTestoBotanico } from '../../../lib/plazi';
+// K4Garden 4.0 - World Flora Online (solo www.worldfloraonline.org).
+// Cerca la pagina della specie e ne legge la parte descrittiva. NON salva niente: lo fa chi chiama.
 
-export const dynamic = 'force-dynamic';
-export const maxDuration = 60;
+import { htmlInTesto } from './plazi';
 
-export async function GET(richiesta) {
-  const parametri = new URL(richiesta.url).searchParams;
-  const col = (parametri.get('col') || '').trim();
-  const rifai = parametri.get('rifai') === '1';
-  if (!col) {
-    return NextResponse.json({ errore: 'Manca ?col=CODICE (per esempio ?col=77VBG)' }, { status: 400 });
-  }
+const intestazioni = { 'User-Agent': 'Mozilla/5.0 (compatible; K4Garden/4.0)', Accept: 'text/html' };
 
-  const { data: taxon, error: erroreTaxon } = await supabaseServer
-    .from('taxa')
-    .select('id, nome_accettato, autore')
-    .eq('col_key', col)
-    .maybeSingle();
-  if (erroreTaxon) return NextResponse.json({ errore: erroreTaxon.message }, { status: 500 });
-  if (!taxon) {
-    return NextResponse.json({ errore: 'Taxon non trovato in "taxa". Cercalo prima con /api/cerca.' }, { status: 404 });
-  }
-
-  const elenca = async () => {
-    const { data, error } = await supabaseServer
-      .from('fonti_testi')
-      .select('id, fonte, doc_id, titolo, url, lingua, licenza, stato, motivo_scarto, punteggio, preso_il, testo')
-      .eq('taxon_id', taxon.id)
-      .eq('fonte', 'PLAZI')
-      .order('punteggio', { ascending: false });
-    return { data: data || [], error };
-  };
-
-  if (!rifai) {
-    const { data, error } = await elenca();
-    if (error) return NextResponse.json({ errore: error.message }, { status: 500 });
-    if (data.length > 0) {
-      return NextResponse.json({ taxon: taxon.nome_accettato, dallaCache: true, fonti: riassumi(data) });
+async function scarica(url, ms = 12000) {
+  let ultima = null;
+  for (let prova = 0; prova < 2; prova++) {
+    try {
+      const r = await fetch(url, { headers: intestazioni, signal: AbortSignal.timeout(ms) });
+      if (r.status < 500) return { r };
+      ultima = 'HTTP ' + r.status;
+    } catch (e) {
+      ultima = e.cause?.code || e.message;
     }
+    await new Promise((res) => setTimeout(res, 1500));
   }
-
-  let esito;
-  try {
-    esito = await cercaPlazi(taxon.nome_accettato);
-  } catch (e) {
-    return NextResponse.json({ errore: 'Plazi non risponde: ' + e.message }, { status: 502 });
-  }
-
-  if (!esito.riuscita) {
-    return NextResponse.json(
-      { errore: 'Plazi non ha risposto bene: riprova tra poco (non ho salvato niente).', log: esito.log },
-      { status: 502 }
-    );
-  }
-
-  const righe = esito.documenti.map((d) => {
-    const v = valutaTestoBotanico(d.corpo);
-    return {
-      taxon_id: taxon.id,
-      fonte: 'PLAZI',
-      doc_id: d.docId,
-      url: d.url,
-      titolo: [d.titolo, d.autori, d.anno].filter(Boolean).join(' · '),
-      lingua: d.lingua || null,
-      testo: d.corpo,
-      licenza: d.licenza || 'da verificare (Plazi TreatmentBank)',
-      stato: v.valido ? 'approvato' : 'scartato',
-      motivo_scarto: v.motivo,
-      punteggio: v.punteggio,
-      preso_il: new Date().toISOString(),
-    };
-  });
-
-  // nessun trattamento utile: si salva un segnaposto, cosi' la prossima volta non si riparte da capo
-  if (righe.length === 0) {
-    righe.push({
-      taxon_id: taxon.id,
-      fonte: 'PLAZI',
-      doc_id: '__nessuno__',
-      titolo: 'Nessun trattamento trovato',
-      stato: 'scartato',
-      motivo_scarto: 'nessun_trattamento',
-      punteggio: 0,
-      preso_il: new Date().toISOString(),
-    });
-  }
-
-  const { error: erroreSalva } = await supabaseServer
-    .from('fonti_testi')
-    .upsert(righe, { onConflict: 'taxon_id,fonte,doc_id' });
-  if (erroreSalva) {
-    return NextResponse.json({ errore: 'Salvataggio fallito: ' + erroreSalva.message, log: esito.log }, { status: 500 });
-  }
-
-  const { data } = await elenca();
-  return NextResponse.json({ taxon: taxon.nome_accettato, dallaCache: false, log: esito.log, fonti: riassumi(data) });
+  return { errore: ultima };
 }
 
-// risposta compatta: titolo, stato, lunghezza e l'inizio del testo (non tutto)
-function riassumi(righe) {
-  return righe.map((r) => ({
-    doc_id: r.doc_id,
-    titolo: r.titolo,
-    url: r.url,
-    stato: r.stato,
-    motivo_scarto: r.motivo_scarto,
-    punteggio: r.punteggio,
-    licenza: r.licenza,
-    lunghezza_testo: r.testo ? r.testo.length : 0,
-    inizio_testo: r.testo ? r.testo.slice(0, 700) : null,
-  }));
+// Dalla pagina dei risultati sceglie il taxon giusto: il testo vicino al link deve contenere il binomio
+// (e, se lo conosciamo, l'autore). Cosi' non si prende per sbaglio un'altra specie.
+export function sceltaWfoId(html, binomio, autore) {
+  const b = binomio.toLowerCase();
+  const a = String(autore || '').toLowerCase().replace(/[()]/g, '').split(/\s+/)[0] || '';
+  const visti = new Set();
+  const candidati = [];
+  const pagina = String(html);
+  for (const m of pagina.matchAll(/\/taxon\/(wfo-\d{10})/gi)) {
+    const id = m[1].toLowerCase();
+    if (visti.has(id)) continue;
+    visti.add(id);
+    // il testo di QUESTO risultato: dal link fino al link successivo (al massimo 400 caratteri)
+    const dopo = pagina.indexOf('/taxon/wfo-', m.index + 10);
+    const fine = dopo > 0 ? Math.min(dopo, m.index + 400) : m.index + 400;
+    const attorno = htmlInTesto(pagina.slice(m.index, fine)).toLowerCase();
+    if (attorno.includes(b)) candidati.push({ id, conAutore: !!a && attorno.includes(a) });
+  }
+  return (candidati.find((c) => c.conAutore) || candidati[0] || {}).id || null;
+}
+
+// Restituisce { documenti, log, riuscita }
+export async function cercaWfo(nomeSpecie, autore) {
+  const log = [];
+  const documenti = [];
+  const binomio = String(nomeSpecie || '').split(/\s+/).slice(0, 2).join(' ');
+  if (!binomio) return { documenti, log: ['nome vuoto'], riuscita: false };
+
+  const r1 = await scarica('https://www.worldfloraonline.org/search?query=' + encodeURIComponent(binomio));
+  if (r1.errore || !r1.r.ok) {
+    log.push('ricerca: ' + (r1.errore || 'HTTP ' + r1.r.status));
+    return { documenti, log, riuscita: false };
+  }
+  const id = sceltaWfoId(await r1.r.text(), binomio, autore);
+  if (!id) {
+    log.push('nessuna pagina WFO con il nome «' + binomio + '»');
+    return { documenti, log, riuscita: true }; // la ricerca ha risposto: semplicemente non c'e'
+  }
+
+  const url = 'https://www.worldfloraonline.org/taxon/' + id;
+  const r2 = await scarica(url);
+  if (r2.errore || !r2.r.ok) {
+    log.push('pagina ' + id + ': ' + (r2.errore || 'HTTP ' + r2.r.status));
+    return { documenti, log, riuscita: false };
+  }
+  const testo = htmlInTesto(await r2.r.text());
+  if (!testo.toLowerCase().includes(binomio.toLowerCase())) {
+    log.push(id + ': la pagina non nomina ' + binomio);
+    return { documenti, log, riuscita: true };
+  }
+  const inizio = testo.search(/Local Descriptions|General Information|Morphology|Description/i);
+  if (inizio < 0) {
+    log.push(id + ': nessuna sezione descrittiva');
+    return { documenti, log, riuscita: true };
+  }
+
+  const corpo = testo.slice(inizio, inizio + 6000);
+  const flora = /Flora Helvetica/i.test(corpo) ? 'Flora Helvetica (letta tramite World Flora Online)' : 'World Flora Online';
+  documenti.push({
+    docId: id,
+    titolo: binomio + ' · ' + flora,
+    autori: '',
+    anno: '',
+    url,
+    lingua: null,
+    corpo,
+    licenza: 'contenuto di terzi riportato da WFO: verificare la licenza della fonte originale',
+  });
+  return { documenti, log, riuscita: true };
 }

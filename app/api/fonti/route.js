@@ -3,6 +3,7 @@
 // Per ogni fonte: se i testi sono gia' salvati li legge da li' (veloce), altrimenti li cerca, li controlla e li salva.
 //   &fonte=plazi | wfo   lavora solo su quella fonte
 //   &rifai=1             cerca di nuovo (anche se ci sono gia')
+//   &sinonimo=Nome       cerca i testi sotto il nome di un SINONIMO (secondo COL XR) e li salva nella scheda del taxon accettato
 import { NextResponse } from 'next/server';
 import { supabaseServer } from '../../../lib/supabase-server';
 import { cercaPlazi, valutaTestoBotanico } from '../../../lib/plazi';
@@ -13,8 +14,8 @@ export const maxDuration = 60;
 
 // Ogni fonte: nome nella tabella + funzione di ricerca. Aggiungere una fonte = aggiungere una riga qui.
 const FONTI = [
-  { nome: 'PLAZI', chiave: 'plazi', cerca: (t) => cercaPlazi(t.nome_accettato) },
-  { nome: 'WFO', chiave: 'wfo', cerca: (t) => cercaWfo(t.nome_accettato, t.autore) },
+  { nome: 'PLAZI', chiave: 'plazi', cerca: (nome) => cercaPlazi(nome) },
+  { nome: 'WFO', chiave: 'wfo', cerca: (nome, autore) => cercaWfo(nome, autore) },
 ];
 
 export async function GET(richiesta) {
@@ -28,12 +29,17 @@ export async function GET(richiesta) {
 
   const { data: taxon, error: erroreTaxon } = await supabaseServer
     .from('taxa')
-    .select('id, nome_accettato, autore')
+    .select('id, nome_accettato, autore, dati')
     .eq('col_key', col)
     .maybeSingle();
   if (erroreTaxon) return NextResponse.json({ errore: erroreTaxon.message }, { status: 500 });
   if (!taxon) {
     return NextResponse.json({ errore: 'Taxon non trovato in "taxa". Cercalo prima con /api/cerca.' }, { status: 404 });
+  }
+
+  const sinonimoRichiesto = (parametri.get('sinonimo') || '').trim();
+  if (sinonimoRichiesto) {
+    return await cercaSottoSinonimo(taxon, sinonimoRichiesto, rifai, soloFonte);
   }
 
   const elenca = async (nomeFonte) => {
@@ -42,6 +48,7 @@ export async function GET(richiesta) {
       .select('id, fonte, doc_id, titolo, url, lingua, licenza, stato, motivo_scarto, punteggio, preso_il, testo')
       .eq('taxon_id', taxon.id)
       .eq('fonte', nomeFonte)
+      .not('doc_id', 'like', '__sin__%')
       .order('punteggio', { ascending: false });
     return { data: data || [], error };
   };
@@ -61,7 +68,7 @@ export async function GET(richiesta) {
 
     let esito;
     try {
-      esito = await fonte.cerca(taxon);
+      esito = await fonte.cerca(taxon.nome_accettato, taxon.autore);
     } catch (e) {
       resoconto.push({ fonte: fonte.nome, errore: 'non risponde: ' + e.message });
       continue;
@@ -131,4 +138,81 @@ function riassumi(righe) {
     lunghezza_testo: r.testo ? r.testo.length : 0,
     inizio_testo: r.testo ? r.testo.slice(0, 700) : null,
   }));
+}
+
+// Cerca i testi sotto il nome di un sinonimo. Il nome deve essere nell'elenco dei sinonimi di COL XR salvato nella scheda.
+// I testi trovati vengono salvati nella scheda del taxon ACCETTATO (con "[sin. Nome]" nel titolo); un segnaposto "__sin__:Nome" ricorda che la ricerca è fatta.
+async function cercaSottoSinonimo(taxon, nome, rifai, soloFonte) {
+  const sin = (taxon.dati?.sinonimi || []).find((x) => x.cercabile && (x.nome === nome || x.nomeCompleto === nome));
+  if (!sin) {
+    return NextResponse.json({ errore: 'Questo nome non è un sinonimo cercabile secondo COL XR: ' + nome }, { status: 400 });
+  }
+  const resoconto = [];
+  let nuoviApprovati = 0;
+  for (const fonte of FONTI) {
+    if (soloFonte && soloFonte !== fonte.chiave) continue;
+    const segnaposto = '__sin__:' + sin.nome;
+
+    if (!rifai) {
+      const { data: fatto } = await supabaseServer
+        .from('fonti_testi')
+        .select('id')
+        .eq('taxon_id', taxon.id)
+        .eq('fonte', fonte.nome)
+        .eq('doc_id', segnaposto)
+        .limit(1);
+      if (fatto && fatto.length) {
+        resoconto.push({ fonte: fonte.nome, dallaCache: true });
+        continue;
+      }
+    }
+
+    let esito;
+    try {
+      esito = await fonte.cerca(sin.nome, sin.autore);
+    } catch (e) {
+      resoconto.push({ fonte: fonte.nome, errore: 'non risponde: ' + e.message });
+      continue;
+    }
+    if (!esito.riuscita) {
+      resoconto.push({ fonte: fonte.nome, errore: 'non ha risposto bene (non ho salvato niente)', log: esito.log });
+      continue;
+    }
+
+    const righe = esito.documenti.map((d) => {
+      const v = valutaTestoBotanico(d.corpo);
+      return {
+        taxon_id: taxon.id,
+        fonte: fonte.nome,
+        doc_id: d.docId,
+        url: d.url,
+        titolo: '[sin. ' + sin.nome + '] ' + [d.titolo, d.autori, d.anno].filter(Boolean).join(' · '),
+        lingua: d.lingua || null,
+        testo: d.corpo,
+        licenza: d.licenza || 'da verificare',
+        stato: v.valido ? 'approvato' : 'scartato',
+        motivo_scarto: v.motivo,
+        punteggio: v.punteggio,
+        preso_il: new Date().toISOString(),
+      };
+    });
+    if (righe.length) {
+      // se lo stesso documento c'è già (trovato con un altro nome) resta com'è
+      const { data: nuovi, error } = await supabaseServer
+        .from('fonti_testi')
+        .upsert(righe, { onConflict: 'taxon_id,fonte,doc_id', ignoreDuplicates: true })
+        .select('id, stato');
+      if (error) {
+        resoconto.push({ fonte: fonte.nome, errore: 'salvataggio fallito: ' + error.message });
+        continue;
+      }
+      nuoviApprovati += (nuovi || []).filter((r) => r.stato === 'approvato').length;
+    }
+    await supabaseServer.from('fonti_testi').upsert(
+      [{ taxon_id: taxon.id, fonte: fonte.nome, doc_id: segnaposto, titolo: 'Ricerca fatta sotto il sinonimo ' + sin.nome, stato: 'scartato', motivo_scarto: 'ricerca_sinonimo', punteggio: 0, preso_il: new Date().toISOString() }],
+      { onConflict: 'taxon_id,fonte,doc_id' }
+    );
+    resoconto.push({ fonte: fonte.nome, dallaCache: false, trovati: righe.length, log: esito.log });
+  }
+  return NextResponse.json({ taxon: taxon.nome_accettato, sinonimo: sin.nome, nuoviApprovati, fonti: resoconto });
 }

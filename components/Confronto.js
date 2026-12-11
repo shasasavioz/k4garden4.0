@@ -85,14 +85,14 @@ function Cella({ lista }) {
   return (
     <div className="space-y-2">
       {lista.map((c, i) => (
-        <div key={i} className="flex items-start gap-2">
+        <div key={i} className="min-w-0">
           {c.svg ? (
-            <div className="flex shrink-0 gap-1">
-              <div className="h-12 w-12 rounded border border-gray-200 bg-white" dangerouslySetInnerHTML={{ __html: c.svg }} />
-              {c.svg2 && <div className="h-12 w-12 rounded border border-gray-200 bg-white" dangerouslySetInnerHTML={{ __html: c.svg2 }} />}
+            <div className="mb-1 flex gap-1">
+              <div className="h-16 w-16 overflow-hidden rounded border border-gray-200 bg-white [&>svg]:h-full [&>svg]:w-full" dangerouslySetInnerHTML={{ __html: c.svg }} />
+              {c.svg2 && <div className="h-16 w-16 overflow-hidden rounded border border-gray-200 bg-white [&>svg]:h-full [&>svg]:w-full" dangerouslySetInnerHTML={{ __html: c.svg2 }} />}
             </div>
           ) : null}
-          <div className="min-w-0 text-xs">
+          <div className="min-w-0 break-words text-xs">
             <p>{c.dettaglio}</p>
             <p className="mt-0.5 text-[10px] text-gray-500">«{c.citazione}» — {c.fonte}</p>
           </div>
@@ -184,9 +184,9 @@ export default function Confronto({ a, b, onChiudi }) {
                   {ORGANI[r.organo] || r.organo}
                   {ASPETTI[r.aspetto] ? ' · ' + ASPETTI[r.aspetto] : ''}
                 </p>
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-2 gap-4 divide-x divide-gray-200">
                   <Cella lista={r.a} />
-                  <Cella lista={r.b} />
+                  <div className="pl-4"><Cella lista={r.b} /></div>
                 </div>
               </div>
             ))}

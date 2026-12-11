@@ -33,11 +33,31 @@ async function caricaCaratteri(colKey) {
 
 const pulisci = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
-// la stessa cosa in due specie: stesso organo + stessa caratteristica (dalla chiave del disegno, senza il genere; altrimenti dal nome della caratteristica)
+const ASPETTI = { colour: 'colore', size: 'dimensioni', hairs: 'peli', margin: 'margine e denti', count: 'numero', shape: 'forma' };
+
+// L'ASPETTO di un carattere (colore, dimensioni, peli, margine, numero, forma...): due specie si confrontano sullo stesso organo e lo stesso aspetto
+// ANCHE se i valori sono diversi (foglia ovata vs foglia ellittica = stessa riga: è proprio quello che si vuole confrontare).
+function aspetto(c) {
+  const feat = c.chiave ? String(c.chiave).split(' + ')[0].split('--')[2] || '' : '';
+  const t = (feat + ' ' + String(c.caratteristica || '')).toLowerCase();
+  if (/colou?r|yellow|white|red|pink|purple|blue|orange|violet|lila/.test(t)) return 'colour';
+  if (/length|width|diameter|size|height|\btall\b|\blong\b|\bwide\b|\bmm\b|\bcm\b|\bdm\b/.test(t)) return 'size';
+  if (/hair|pubes|glabr|tomen|stellat|villo|wool|cilia|hirsut|scab|gland|indument|smooth/.test(t)) return 'hairs';
+  if (/teeth|tooth|margin|serrat|dentat|crenat|entire|lobe|segment/.test(t)) return 'margin';
+  if (/leaflet|count|number/.test(t)) return 'count';
+  if (/shape|form|ovate|elliptic|lanceol|linear|oblong|orbicul|cordate|obovate|spathul|filiform|globose|ovoid|cylindric|conduplic|involute|folded|flat/.test(t)) return 'shape';
+  return pulisci(c.caratteristica) || 'altro';
+}
+
+// l'organo della riga: dalla chiave del disegno se c'è, altrimenti quello del carattere (fogliolina e peli contano come foglia)
+function organoRiga(c) {
+  const dalDisegno = c.chiave ? String(c.chiave).split(' + ')[0].split('--')[1] : null;
+  const o = String(dalDisegno || c.organo || '').toLowerCase();
+  return o === 'leaflet' || o === 'hair' ? 'leaf' : o;
+}
+
 function chiaveRiga(c) {
-  const organo = String(c.organo || '').toLowerCase();
-  const dalDisegno = c.chiave ? String(c.chiave).split(' + ')[0].split('--').slice(1).join('--') : null;
-  return dalDisegno || organo + '--' + pulisci(c.caratteristica);
+  return organoRiga(c) + '--' + aspetto(c);
 }
 
 function costruisciRighe(listaA, listaB) {
@@ -45,7 +65,7 @@ function costruisciRighe(listaA, listaB) {
   const aggiungi = (lista, lato) => {
     for (const c of lista) {
       const k = chiaveRiga(c);
-      if (!righe.has(k)) righe.set(k, { k, organo: String(c.organo || '').toLowerCase(), a: [], b: [] });
+      if (!righe.has(k)) righe.set(k, { k, organo: organoRiga(c), aspetto: aspetto(c), a: [], b: [] });
       righe.get(k)[lato].push(c);
     }
   };
@@ -56,7 +76,7 @@ function costruisciRighe(listaA, listaB) {
     const i = ORDINE.indexOf(r.organo);
     return i < 0 ? 999 : i;
   };
-  // prima le righe che hanno la stessa caratteristica in tutte e due (il vero confronto), poi le altre; dentro, per organo
+  // prima le righe che hanno qualcosa in tutte e due (il vero confronto), poi le altre; dentro, per organo
   return tutte.sort((x, y) => (y.a.length > 0 && y.b.length > 0) - (x.a.length > 0 && x.b.length > 0) || posizione(x) - posizione(y));
 }
 
@@ -155,12 +175,15 @@ export default function Confronto({ a, b, onChiudi }) {
             )}
             {righe.length > 0 && (
               <p className="text-xs text-gray-600">
-                {insieme} {insieme === 1 ? 'carattere confrontabile' : 'caratteri confrontabili'} (stessa caratteristica nelle due specie): sono in alto.
+                {insieme} {insieme === 1 ? 'aspetto confrontabile' : 'aspetti confrontabili'} (stesso organo e stesso aspetto nelle due specie, anche con valori diversi): sono in alto, in verde.
               </p>
             )}
             {righe.map((r) => (
               <div key={r.k} className={'rounded border p-2 ' + (r.a.length && r.b.length ? 'border-green-700 bg-green-50' : 'border-gray-200 bg-gray-50')}>
-                <p className="mb-1 text-[10px] uppercase tracking-wide text-gray-500">{ORGANI[r.organo] || r.organo}</p>
+                <p className="mb-1 text-[10px] uppercase tracking-wide text-gray-500">
+                  {ORGANI[r.organo] || r.organo}
+                  {ASPETTI[r.aspetto] ? ' · ' + ASPETTI[r.aspetto] : ''}
+                </p>
                 <div className="grid grid-cols-2 gap-3">
                   <Cella lista={r.a} />
                   <Cella lista={r.b} />

@@ -198,9 +198,38 @@ export default function Home() {
   const [nome, setNome] = useState('');
   const [stato, setStato] = useState('fermo'); // fermo | cerco | fatto | errore
   const [risposta, setRisposta] = useState(null);
+  const [suggerimenti, setSuggerimenti] = useState([]);
+  const [tendina, setTendina] = useState(false);
+
+  // barra a tendina: dopo 3 lettere propone i nomi (senza autore, con subsp. e var.)
+  useEffect(() => {
+    const q = nome.trim();
+    if (q.length < 3) {
+      setSuggerimenti([]);
+      setTendina(false);
+      return;
+    }
+    let attuale = true;
+    const timer = setTimeout(async () => {
+      try {
+        const r = await fetch('/api/suggerisci?q=' + encodeURIComponent(q));
+        const lista = await r.json();
+        if (!attuale) return;
+        setSuggerimenti(Array.isArray(lista) ? lista : []);
+        setTendina(Array.isArray(lista) && lista.length > 0);
+      } catch (e) {
+        if (attuale) setSuggerimenti([]);
+      }
+    }, 250);
+    return () => {
+      attuale = false;
+      clearTimeout(timer);
+    };
+  }, [nome]);
 
   function inviaForm(evento) {
     evento.preventDefault();
+    setTendina(false);
     eseguiRicerca(nome);
   }
 
@@ -208,6 +237,7 @@ export default function Home() {
     const q = String(testo || '').trim();
     if (q.length < 3) return;
     setNome(q);
+    setTendina(false);
     setStato('cerco');
     setRisposta(null);
     try {
@@ -229,6 +259,8 @@ export default function Home() {
       <form onSubmit={inviaForm} className="mt-6 flex gap-2">
         <input
           value={nome}
+          autoComplete="off"
+          onFocus={() => suggerimenti.length > 0 && setTendina(true)}
           onChange={(e) => setNome(e.target.value)}
           placeholder="es. Potentilla pusilla"
           className="flex-1 rounded border border-gray-300 px-3 py-2"
@@ -237,6 +269,29 @@ export default function Home() {
           {stato === 'cerco' ? 'Cerco…' : 'Cerca'}
         </button>
       </form>
+
+      {tendina && suggerimenti.length > 0 && (
+        <ul className="mt-1 overflow-hidden rounded border border-green-700 bg-white shadow">
+          {suggerimenti.map((x) => (
+            <li key={x.nome}>
+              <button
+                type="button"
+                onClick={() => {
+                  setTendina(false);
+                  eseguiRicerca(x.nome);
+                }}
+                className="flex w-full flex-col px-3 py-2 text-left text-sm hover:bg-green-50"
+              >
+                <span className="italic font-semibold">{x.nome}</span>
+                <span className="text-[11px] text-gray-500">
+                  {x.famiglia}
+                  {x.stato && x.stato !== 'ACCEPTED' ? ' · ' + x.stato.toLowerCase().replace(/_/g, ' ') : ''}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
 
       {stato === 'errore' && (
         <p className="mt-6 rounded border border-red-300 bg-red-50 p-3 text-sm text-red-800">

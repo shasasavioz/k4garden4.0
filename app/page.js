@@ -201,6 +201,11 @@ function Scheda({ t, apertaSubito, onElenco, onCompara, selezionata, senzaElench
         </div>
       )}
       {etichette.length > 0 && <p className="mt-2 text-sm text-amber-800">Nome accettato per: {etichette.join(' · ')}</p>}
+      {(t.auctItalia || []).map((x) => (
+        <p key={x.binomio} className="mt-2 text-xs text-gray-600">
+          In Italia (Dryades) il nome <span className="italic">{x.nome_usato}</span> {x.sensu.join('; ')} è stato usato anche per <span className="italic">{x.binomio}</span> {x.autore}.
+        </p>
+      ))}
       {t.daCandidati?.length === 0 && t.eraSinonimo && (
         <p className="mt-2 text-sm text-amber-800">
           Il nome cercato era un sinonimo: COL XR lo accetta come <span className="italic">{t.nomeLatino || t.nome}</span>.
@@ -485,6 +490,12 @@ export default function Home() {
           )}
           <Elenco key={vista.genere + vista.padre.colKey} genere={vista.genere} padre={vista.padre} onElenco={apriElenco} onCompara={comparaScheda} selezione={selezione} />
         </div>
+      )}
+
+      {!vista && stato === 'fatto' && risposta?.viaDryades && (
+        <p className="mt-6 rounded border border-amber-300 bg-amber-50 p-3 text-sm">
+          COL XR non conosce «{risposta.viaDryades.usato}». Dryades (Flora d&apos;Italia) lo porta a <span className="italic">{risposta.viaDryades.accettato}</span>: ecco la scheda decisa da COL XR.
+        </p>
       )}
 
       {!vista && stato === 'fatto' && risposta?.trovato && risposta.taxa?.length > 1 && (

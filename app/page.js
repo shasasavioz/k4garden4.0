@@ -1,6 +1,75 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+
+// Caratteri di un taxon, letti dal database (se mancano, si preparano la prima volta: ci vuole qualche secondo).
+function Caratteri({ colKey }) {
+  const [stato, setStato] = useState('carico'); // carico | fatto | vuoto | errore
+  const [lista, setLista] = useState([]);
+  const [messaggio, setMessaggio] = useState('');
+
+  useEffect(() => {
+    let annullato = false;
+    async function carica() {
+      setStato('carico');
+      try {
+        let r = await fetch('/api/caratteri?col=' + encodeURIComponent(colKey));
+        let d = await r.json();
+        if (r.status === 409) {
+          // nessun testo salvato: prima si raccolgono le fonti, poi si riprova
+          await fetch('/api/fonti?col=' + encodeURIComponent(colKey));
+          r = await fetch('/api/caratteri?col=' + encodeURIComponent(colKey));
+          d = await r.json();
+        }
+        if (annullato) return;
+        if (r.status === 409) {
+          setStato('vuoto');
+          setMessaggio('Non ho ancora trovato fonti con una descrizione di questa specie.');
+          return;
+        }
+        if (d.errore) {
+          setStato('errore');
+          setMessaggio(d.errore);
+          return;
+        }
+        setLista(d.caratteri || []);
+        setStato((d.caratteri || []).length ? 'fatto' : 'vuoto');
+        if (!(d.caratteri || []).length) setMessaggio('Nessun carattere verificato per ora.');
+      } catch (e) {
+        if (!annullato) {
+          setStato('errore');
+          setMessaggio('Non riesco a leggere i caratteri.');
+        }
+      }
+    }
+    carica();
+    return () => {
+      annullato = true;
+    };
+  }, [colKey]);
+
+  if (stato === 'carico') return <p className="mt-4 text-sm text-gray-500">Preparo i caratteri… (la prima volta ci vuole qualche secondo)</p>;
+  if (stato !== 'fatto') return <p className="mt-4 text-sm text-gray-600">{messaggio}</p>;
+
+  return (
+    <ul className="mt-4 grid gap-3 sm:grid-cols-2">
+      {lista.map((c, i) => (
+        <li key={i} className="flex gap-3 rounded border border-gray-200 bg-white p-3">
+          <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded border border-dashed border-gray-300 text-[10px] text-gray-400">
+            disegno
+          </div>
+          <div className="text-sm">
+            <div className="text-xs uppercase tracking-wide text-gray-500">{c.organo}</div>
+            <div>{c.dettaglio}</div>
+            <div className="mt-1 text-xs text-gray-500">
+              «{c.citazione}» — {c.fonte || c.fonti_testi?.titolo}
+            </div>
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 export default function Home() {
   const [nome, setNome] = useState('');
@@ -95,7 +164,7 @@ export default function Home() {
         </p>
       )}
 
-           {stato === 'fatto' && risposta?.trovato && (risposta.candidati?.length || 0) <= 1 && (
+      {stato === 'fatto' && risposta?.trovato && (risposta.candidati?.length || 0) <= 1 && (
         <section className="mt-6 rounded border border-gray-200 bg-white p-4">
           <h2 className="text-xl">
             <span className="italic">{risposta.taxon.nome}</span>{' '}
@@ -109,6 +178,7 @@ export default function Home() {
               Il nome cercato era un sinonimo: COL XR lo accetta come <span className="italic">{risposta.taxon.nome}</span>.
             </p>
           )}
+          <Caratteri key={risposta.taxon.colKey} colKey={risposta.taxon.colKey} />
         </section>
       )}
     </main>

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Confronto, { ScegliDue } from '../components/Confronto';
 
 // Caratteri di un taxon, letti dal database (se mancano, si preparano la prima volta: ci vuole qualche secondo).
 function Caratteri({ colKey, sinonimiDaCercare = [] }) {
@@ -158,7 +159,7 @@ function NomeTaxon({ t }) {
 }
 
 // Una scheda. Quelle "aperta" mostrano subito i caratteri; le altre hanno un pulsante che li prepara quando serve.
-function Scheda({ t, apertaSubito, onElenco }) {
+function Scheda({ t, apertaSubito, onElenco, onCompara, selezionata }) {
   const [aperta, setAperta] = useState(apertaSubito);
   const sinonimi = t.sinonimi || [];
   const figli = t.figli || [];
@@ -176,8 +177,17 @@ function Scheda({ t, apertaSubito, onElenco }) {
       <p className="mt-1 text-sm text-gray-600">
         {t.rango?.toLowerCase()} · {t.famiglia}
       </p>
-      {(elevate.length > 0 || figli.length > 0) && (
+      {(elevate.length > 0 || figli.length > 0 || onCompara) && (
         <div className="mt-3 flex flex-wrap gap-2">
+          {onCompara && (
+            <button
+              type="button"
+              onClick={() => onCompara(t)}
+              className={'rounded border px-3 py-1.5 text-sm font-semibold ' + (selezionata ? 'border-amber-500 bg-amber-100 text-amber-900' : 'border-gray-400 text-gray-700 hover:border-amber-500')}
+            >
+              {selezionata ? 'Scelta: scegline un\'altra' : 'Compara'}
+            </button>
+          )}
           {elevate.length > 0 && (
             <button type="button" onClick={() => onElenco(t, 'elevate')} className="rounded bg-green-800 px-3 py-1.5 text-sm text-white hover:bg-green-700">
               Ora riconosciute come specie a sé ({elevate.length}) →
@@ -226,7 +236,7 @@ function Scheda({ t, apertaSubito, onElenco }) {
 
 // Pagina con le schede COMPLETE di tutte le specie elevate (o di tutte le sottospecie e varietà) di un taxon.
 // Le schede si preparano una dopo l'altra (3 alla volta) e compaiono man mano.
-function Elenco({ genere, padre, onElenco }) {
+function Elenco({ genere, padre, onElenco, onCompara, selezione }) {
   const voci = (genere === 'elevate' ? padre.elevate : padre.figli) || [];
   const [risultati, setRisultati] = useState({});
 
@@ -269,7 +279,7 @@ function Elenco({ genere, padre, onElenco }) {
         </p>
       )}
       {schede.map(({ t, chiave }, indice) => (
-        <Scheda key={chiave} t={t} apertaSubito={indice < SCHEDE_SUBITO || t.caratteriPronti > 0} onElenco={onElenco} />
+        <Scheda key={chiave} t={t} apertaSubito={indice < SCHEDE_SUBITO || t.caratteriPronti > 0} onElenco={onElenco} onCompara={onCompara} selezionata={selezione?.colKey === t.colKey} />
       ))}
       {fatte === voci.length && schede.length < voci.length && (
         <p className="mt-4 text-sm text-gray-500">Alcune schede non sono state trovate in COL XR.</p>
@@ -288,6 +298,21 @@ export default function Home() {
   const [tendina, setTendina] = useState(false);
   const [vista, setVista] = useState(null); // null = risultato della ricerca; altrimenti { genere, padre } = pagina delle elevate / sottospecie
   const [storia, setStoria] = useState([]); // le pagine precedenti, per il pulsante "Indietro"
+  const [selezione, setSelezione] = useState(null); // la prima scheda scelta col tasto "Compara"
+  const [confronto, setConfronto] = useState(null); // { a, b }: i due taxa da confrontare
+  const [sceltaDue, setSceltaDue] = useState(false); // la pagina "Compara due specie" con le due barre
+
+  // tasto "Compara" di una scheda: la prima si ricorda, alla seconda si apre il confronto
+  function comparaScheda(t) {
+    if (!selezione) {
+      setSelezione(t);
+    } else if (selezione.colKey === t.colKey) {
+      setSelezione(null);
+    } else {
+      setConfronto({ a: selezione, b: t });
+      setSelezione(null);
+    }
+  }
 
   // clic su una scheda: si va alla pagina con le schede delle specie elevate (o delle sottospecie e varietà) di quel taxon
   function apriElenco(padre, genere) {
@@ -374,6 +399,22 @@ export default function Home() {
         </button>
       </form>
 
+      <button
+        type="button"
+        onClick={() => setSceltaDue(true)}
+        className="mt-3 w-full rounded border border-gray-400 px-4 py-2 text-sm font-semibold text-gray-700 hover:border-amber-500"
+      >
+        Compara due specie
+      </button>
+      {selezione && (
+        <p className="mt-2 rounded border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900">
+          Scelta: <span className="italic">{selezione.nomeLatino || selezione.nome}</span>. Premi «Compara» su un&apos;altra scheda per confrontarle.{' '}
+          <button type="button" onClick={() => setSelezione(null)} className="underline">
+            annulla
+          </button>
+        </p>
+      )}
+
       {tendina && suggerimenti.length > 0 && (
         <ul className="mt-1 overflow-hidden rounded border border-green-700 bg-white shadow">
           {suggerimenti.map((x) => (
@@ -429,7 +470,7 @@ export default function Home() {
               Sottospecie e varietà di <span className="italic">{vista.padre.nomeLatino || vista.padre.nome}</span> ({vista.padre.figli.length}) →
             </button>
           )}
-          <Elenco key={vista.genere + vista.padre.colKey} genere={vista.genere} padre={vista.padre} onElenco={apriElenco} />
+          <Elenco key={vista.genere + vista.padre.colKey} genere={vista.genere} padre={vista.padre} onElenco={apriElenco} onCompara={comparaScheda} selezione={selezione} />
         </div>
       )}
 
@@ -443,8 +484,19 @@ export default function Home() {
         stato === 'fatto' &&
         risposta?.trovato &&
         (risposta.taxa || []).map((t, i) => (
-          <Scheda key={t.colKey} t={t} apertaSubito={i < SCHEDE_SUBITO || t.caratteriPronti > 0} onElenco={apriElenco} />
+          <Scheda key={t.colKey} t={t} apertaSubito={i < SCHEDE_SUBITO || t.caratteriPronti > 0} onElenco={apriElenco} onCompara={comparaScheda} selezionata={selezione?.colKey === t.colKey} />
         ))}
+
+      {confronto && <Confronto a={confronto.a} b={confronto.b} onChiudi={() => setConfronto(null)} />}
+      {sceltaDue && !confronto && (
+        <ScegliDue
+          onChiudi={() => setSceltaDue(false)}
+          onConfronta={(a, b) => {
+            setSceltaDue(false);
+            setConfronto({ a, b });
+          }}
+        />
+      )}
     </main>
   );
 }

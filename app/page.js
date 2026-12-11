@@ -153,6 +153,7 @@ function Scheda({ t, apertaSubito, onElenco }) {
   const sinonimi = t.sinonimi || [];
   const figli = t.figli || [];
   const elevate = t.elevate || [];
+  const etichette = (t.daCandidati || []).filter((e) => e !== t.nomeCompleto); // non ripetere il nome della scheda stessa
   const daCercare = sinonimi.filter((x) => x.cercabile).map((x) => x.nome).slice(0, MASSIMO_SINONIMI_CERCATI);
   const etichettaStato = (x) =>
     x.stato === 'MISAPPLIED' ? ' (applicato erroneamente)' : x.stato === 'AMBIGUOUS_SYNONYM' ? ' (ambiguo)' : x.stato === 'PROPARTE_SYNONYM' ? ' (in parte)' : '';
@@ -179,7 +180,7 @@ function Scheda({ t, apertaSubito, onElenco }) {
           )}
         </div>
       )}
-      {t.daCandidati?.length > 0 && <p className="mt-2 text-sm text-amber-800">Nome accettato per: {t.daCandidati.join(' · ')}</p>}
+      {etichette.length > 0 && <p className="mt-2 text-sm text-amber-800">Nome accettato per: {etichette.join(' · ')}</p>}
       {t.daCandidati?.length === 0 && t.eraSinonimo && (
         <p className="mt-2 text-sm text-amber-800">
           Il nome cercato era un sinonimo: COL XR lo accetta come <span className="italic">{t.nomeLatino || t.nome}</span>.
@@ -229,7 +230,7 @@ function Elenco({ genere, padre, onElenco }) {
         if (i >= voci.length) return;
         let taxa = [];
         try {
-          const r = await fetch('/api/cerca?q=' + encodeURIComponent(voci[i].nome));
+          const r = await fetch('/api/cerca?esatto=1&q=' + encodeURIComponent(voci[i].nome));
           const d = await r.json();
           if (d.trovato) taxa = d.taxa || [];
         } catch (e) {

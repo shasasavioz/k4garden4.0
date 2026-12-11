@@ -4,6 +4,7 @@
 //   &grezzo=1 risposta cruda di GBIF   &candidati=1 solo l'elenco dei candidati
 import { NextResponse } from 'next/server';
 import { supabaseServer } from '../../../lib/supabase-server';
+import { accettatoDaDryades, auctPerNome } from '../../../lib/dryades';
 import { chiediGBIFGrezzo, taxonAccettato, candidatiPerNome, completaAutonimo, sinonimiDi, specieElevate } from '../../../lib/colxr';
 
 export const dynamic = 'force-dynamic';
@@ -92,25 +93,51 @@ export async function GET(richiesta) {
   }
 
   let taxa = [...perCodice.values()];
+
+  // COL XR non conosce il nome: Dryades (Flora d'Italia) può dire a quale specie porta; poi è COL XR a decidere il taxon
+  let viaDryades = null;
+  let erroreDryades = null;
+  if (!taxa.length && process.env.DRYADES_ATTIVO === '1' && parametri.get('esatto') !== '1') {
+    try {
+      const acc = await accettatoDaDryades(q);
+      if (acc) {
+        const t = await risolvi(acc.binomio);
+        if (t) {
+          perCodice.set(t.colKey, { ...t, daCandidati: [] });
+          taxa = [...perCodice.values()];
+          viaDryades = { usato: q, accettato: acc.binomio + (acc.autore ? ' ' + acc.autore : '') };
+        }
+      }
+    } catch (e) {
+      erroreDryades = e.message;
+    }
+  }
+
   if (!taxa.length) {
     return NextResponse.json({ cercato: q, trovato: false, taxa: [], candidati, nota: 'COL XR non ha una corrispondenza esatta.' });
   }
 
   // sinonimi di ciascun taxon accettato
   const conSinonimi = await aGruppi(taxa, 5, async (t) => {
-    const [s, e] = await Promise.all([sinonimiDi(t), specieElevate(t)]);
-    return { t, s, e };
+    const binomio = String(t.nome || '').split(/\s+/).slice(0, 2).join(' ');
+    const [s, e, d] = await Promise.all([
+      sinonimiDi(t),
+      specieElevate(t),
+      process.env.DRYADES_ATTIVO === '1' && binomio.includes(' ') ? auctPerNome(binomio) : Promise.resolve(null),
+    ]);
+    return { t, s, e, d };
   });
 
   // quello che c'era già salvato (per non perdere i sinonimi se questa volta GBIF non risponde)
   const { data: vecchi } = await supabaseServer.from('taxa').select('col_key, dati').in('col_key', taxa.map((t) => t.colKey));
   const vecchioDati = new Map((vecchi || []).map((r) => [r.col_key, r.dati || {}]));
 
-  const righe = conSinonimi.map(({ t, s, e }) => {
+  const righe = conSinonimi.map(({ t, s, e, d }) => {
     const sinonimi = s.errore && vecchioDati.get(t.colKey)?.sinonimi ? vecchioDati.get(t.colKey).sinonimi : s.sinonimi;
     t.sinonimi = sinonimi;
     t.figli = s.errore && vecchioDati.get(t.colKey)?.figli ? vecchioDati.get(t.colKey).figli : s.figli || [];
     t.elevate = e.errore && vecchioDati.get(t.colKey)?.elevate ? vecchioDati.get(t.colKey).elevate : e.elevate || [];
+    t.auctItalia = d && !d.errore ? d.segnalazioni : vecchioDati.get(t.colKey)?.auct_italia || [];
     t.erroreElevate = e.errore;
     t.erroreSinonimi = s.errore;
     return {
@@ -120,7 +147,7 @@ export async function GET(richiesta) {
       rango: t.rango,
       famiglia: t.famiglia,
       stato: 'accettato',
-      dati: { nome_completo: t.nomeCompleto, nome_latino: t.nomeLatino, cercato: q, era_sinonimo: t.eraSinonimo, sinonimi, figli: t.figli, elevate: t.elevate },
+      dati: { nome_completo: t.nomeCompleto, nome_latino: t.nomeLatino, cercato: q, era_sinonimo: t.eraSinonimo, sinonimi, figli: t.figli, elevate: t.elevate, auct_italia: t.auctItalia },
       aggiornato_il: new Date().toISOString(),
     };
   });
@@ -138,5 +165,5 @@ export async function GET(richiesta) {
   // prima le schede già pronte, poi le altre (l'ordine di COL XR resta dentro ai due gruppi)
   taxa = taxa.map((t, i) => ({ t, i })).sort((a, b) => (b.t.caratteriPronti > 0) - (a.t.caratteriPronti > 0) || a.i - b.i).map((x) => x.t);
 
-  return NextResponse.json({ cercato: q, trovato: true, salvato: true, taxa, taxon: taxa[0], saltati, erroreCandidati });
+  return NextResponse.json({ cercato: q, trovato: true, salvato: true, taxa, taxon: taxa[0], saltati, erroreCandidati, viaDryades, erroreDryades });
 }

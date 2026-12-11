@@ -415,7 +415,7 @@ export default function Home() {
         Compara due specie
       </button>
       {selezione && (
-        <p className="mt-2 rounded border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900">
+        <p className="fixed inset-x-3 bottom-3 z-40 mx-auto max-w-xl rounded border border-amber-400 bg-amber-50 p-3 text-xs text-amber-900 shadow-lg">
           Scelta: <span className="italic">{selezione.nomeLatino || selezione.nome}</span>. Premi «Compara» su un&apos;altra scheda per confrontarle.{' '}
           {avvisoCompara && <strong>{avvisoCompara} </strong>}
           <button type="button" onClick={() => { setSelezione(null); setAvvisoCompara(''); }} className="underline">
@@ -465,6 +465,9 @@ export default function Home() {
         <div>
           <button type="button" onClick={indietro} className="mt-4 rounded border border-gray-400 px-3 py-1 text-sm text-gray-700">
             ← Indietro
+          </button>
+          <button type="button" onClick={() => setSceltaDue(true)} className="mt-4 ml-2 rounded border border-gray-400 px-3 py-1 text-sm text-gray-700">
+            Compara due specie
           </button>
           <h2 className="mt-4 text-lg">
             {vista.genere === 'elevate' ? 'Ora riconosciute come specie a sé · ' : 'Sottospecie e varietà ancora riconosciute · '}

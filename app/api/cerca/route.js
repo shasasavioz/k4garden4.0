@@ -108,6 +108,29 @@ export async function GET(richiesta) {
     perCodice.get(t.colKey).daCandidati.push(...etichette);
   }
 
+  // il nome CERCATO (non solo quello accettato): GBIF Backbone può portare lo stesso binomio, con altro autore, a un'altra specie
+  // (es. Potentilla glandulosa (R.Keller ex Siegfr.) Th.Wolf = Potentilla brauneana): anche quella scheda si propone, poi decide COL XR
+  const qBinomio = q.replace(/\s+(subsp|ssp|var|f|fo)\.?\s+.*$/i, '').trim().split(/\s+/);
+  let nomeQ = null;
+  let gq = null;
+  let dq = null;
+  if (parametri.get('esatto') !== '1' && qBinomio.length === 2 && /^[a-z]/.test(qBinomio[1])) {
+    nomeQ = qBinomio[0].charAt(0).toUpperCase() + qBinomio[0].slice(1).toLowerCase() + ' ' + qBinomio[1].toLowerCase();
+    [gq, dq] = await Promise.all([auctDaGBIF(nomeQ), process.env.DRYADES_ATTIVO === '1' ? auctPerNome(nomeQ) : Promise.resolve(null)]);
+    const extra = await aGruppi(gq.candidatiOmonimi || [], 5, async (c) => {
+      try {
+        return { t: await risolvi(c.accettato), etichette: c.etichette };
+      } catch (e) {
+        return { t: null, etichette: c.etichette };
+      }
+    });
+    for (const { t, etichette } of extra) {
+      if (!t) continue;
+      if (!perCodice.has(t.colKey)) perCodice.set(t.colKey, { ...t, daCandidati: [] });
+      perCodice.get(t.colKey).daCandidati.push(...etichette);
+    }
+  }
+
   let taxa = [...perCodice.values()];
 
   // COL XR non conosce il nome: Dryades (Flora d'Italia) può dire a quale specie porta; poi è COL XR a decidere il taxon
@@ -129,14 +152,11 @@ export async function GET(richiesta) {
     }
   }
 
-  // il nome CERCATO (non solo quello accettato): usi con auct. in altre checklist e nomi con autore che nessuna specie accetta
+  // riquadro con gli usi auct. e i nomi che nessuna specie accetta
   let infoNome = null;
-  const qBinomio = q.replace(/\s+(subsp|ssp|var|f|fo)\.?\s+.*$/i, '').trim().split(/\s+/);
-  if (parametri.get('esatto') !== '1' && qBinomio.length === 2 && /^[a-z]/.test(qBinomio[1])) {
-    const nomeQ = qBinomio[0].charAt(0).toUpperCase() + qBinomio[0].slice(1).toLowerCase() + ' ' + qBinomio[1].toLowerCase();
-    const [g, d] = await Promise.all([auctDaGBIF(nomeQ), process.env.DRYADES_ATTIVO === '1' ? auctPerNome(nomeQ) : Promise.resolve(null)]);
-    const auct = unisciAuct(...[g, d].filter((x) => x && !x.errore).map((x) => x.segnalazioni));
-    infoNome = { nome: nomeQ, auct, auctIrrisolti: g.irrisolti || [], nonAssegnati: g.nonAssegnati || [] };
+  if (gq) {
+    const auct = unisciAuct(...[gq, dq].filter((x) => x && !x.errore).map((x) => x.segnalazioni));
+    infoNome = { nome: nomeQ, auct, auctIrrisolti: gq.irrisolti || [], nonAssegnati: gq.nonAssegnati || [] };
     if (!auct.length && !infoNome.auctIrrisolti.length && !infoNome.nonAssegnati.length) infoNome = null;
   }
 

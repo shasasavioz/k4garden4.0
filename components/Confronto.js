@@ -158,9 +158,9 @@ export default function Confronto({ a, b, onChiudi }) {
           <h2 className="text-sm font-semibold text-green-800">Compara due specie</h2>
         </div>
 
-        <div className="mt-4 grid grid-cols-2 gap-3 border-b border-gray-200 pb-3">
-          <Testata t={a} />
-          <Testata t={b} />
+        <div className="sticky top-0 z-10 mt-4 grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2 border-b border-gray-300 bg-white pb-2 pt-2">
+          <div className="min-w-0 border-t-4 border-green-700 pt-1"><Testata t={a} /></div>
+          <div className="min-w-0 border-t-4 border-blue-700 pt-1"><Testata t={b} /></div>
         </div>
 
         {!dati && <p className="mt-4 text-sm text-gray-500">Preparo il confronto… (se una scheda non è ancora pronta ci vuole qualche secondo)</p>}
@@ -184,9 +184,9 @@ export default function Confronto({ a, b, onChiudi }) {
                   {ORGANI[r.organo] || r.organo}
                   {ASPETTI[r.aspetto] ? ' · ' + ASPETTI[r.aspetto] : ''}
                 </p>
-                <div className="grid grid-cols-2 gap-4 divide-x divide-gray-200">
-                  <Cella lista={r.a} />
-                  <div className="pl-4"><Cella lista={r.b} /></div>
+                <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2">
+                  <div className="min-w-0 rounded border-t-4 border-green-700 bg-white p-2"><Cella lista={r.a} /></div>
+                  <div className="min-w-0 rounded border-t-4 border-blue-700 bg-white p-2"><Cella lista={r.b} /></div>
                 </div>
               </div>
             ))}

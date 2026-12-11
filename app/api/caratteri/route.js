@@ -2,11 +2,13 @@
 // Prende i testi APPROVATI gia' salvati in "fonti_testi" (prima: /api/fonti?col=...),
 // chiede a Gemini di proporre i caratteri, li controlla e salva solo quelli verificati in "caratteri".
 // Se ci sono gia' caratteri salvati li legge; con &rifai=1 li rifa.
+//   &disegni=1  rifa SOLO la scelta dei disegni (tra quelli che hai già fatto) sui caratteri già salvati
 import { NextResponse } from 'next/server';
 import { supabaseServer } from '../../../lib/supabase-server';
 import { chiediGemini } from '../../../lib/gemini';
 import { sceltaTesti, costruisciPrompt, verifica } from '../../../lib/caratteri';
 import { applicaDisegni } from '../../../lib/disegni';
+import { sceltaDisegniIA } from '../../../lib/disegniIA';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -26,11 +28,23 @@ export async function GET(richiesta) {
   const leggi = async () => {
     const { data, error } = await supabaseServer
       .from('caratteri')
-      .select('organo, caratteristica, dettaglio, citazione, verificato, fonte_id, fonti_testi(titolo, url)')
+      .select('id, organo, caratteristica, dettaglio, citazione, disegno_chiave, verificato, fonte_id, fonti_testi(titolo, url)')
       .eq('taxon_id', taxon.id)
       .order('creato_il', { ascending: true });
     return { data: data || [], error };
   };
+
+  if (parametri.get('disegni') === '1') {
+    const { data, error } = await leggi();
+    if (error) return NextResponse.json({ errore: error.message }, { status: 500 });
+    const lavoro = data.map((c) => ({ ...c, disegno_chiave: null }));
+    const sceltaDisegni = await sceltaDisegniIA(supabaseServer, genere, lavoro);
+    if (!sceltaDisegni.errore) {
+      for (const c of lavoro) await supabaseServer.from('caratteri').update({ disegno_chiave: c.disegno_chiave || null }).eq('id', c.id);
+    }
+    const pronti = lavoro.map((c) => ({ ...c, fonte: c.fonti_testi?.titolo || null }));
+    return NextResponse.json({ taxon: taxon.nome_accettato, sceltaDisegni, caratteri: await applicaDisegni(supabaseServer, genere, pronti) });
+  }
 
   if (!rifai) {
     const { data, error } = await leggi();
@@ -64,6 +78,9 @@ export async function GET(richiesta) {
 
   const { buoni, scartati } = verifica(ia.json?.characters, usabili, taxon.nome_accettato, sinonimi);
 
+  // tra i disegni che hai già fatto per questo genere, l'AI sceglie quello giusto; il codice controlla la scelta
+  const sceltaDisegni = await sceltaDisegniIA(supabaseServer, genere, buoni);
+
   // si sostituiscono i caratteri precedenti SOLO se ce ne sono di nuovi buoni
   if (buoni.length > 0) {
     await supabaseServer.from('caratteri').delete().eq('taxon_id', taxon.id);
@@ -75,6 +92,7 @@ export async function GET(richiesta) {
         caratteristica: b.caratteristica,
         dettaglio: b.dettaglio,
         citazione: b.citazione,
+        disegno_chiave: b.disegno_chiave || null,
         lingua: 'it',
         verificato: true,
       }))
@@ -90,9 +108,10 @@ export async function GET(richiesta) {
     caratteri: await applicaDisegni(
       supabaseServer,
       genere,
-      buoni.map((b) => ({ organo: b.organo, caratteristica: b.caratteristica, dettaglio: b.dettaglio, citazione: b.citazione, fonte: b.fonte_titolo }))
+      buoni.map((b) => ({ organo: b.organo, caratteristica: b.caratteristica, dettaglio: b.dettaglio, citazione: b.citazione, disegno_chiave: b.disegno_chiave, fonte: b.fonte_titolo }))
     ),
     scartati,
     esclusi,
+    sceltaDisegni,
   });
 }

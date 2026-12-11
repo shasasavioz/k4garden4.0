@@ -60,7 +60,7 @@ export async function GET(richiesta) {
       url: d.url,
       titolo: [d.titolo, d.autori, d.anno].filter(Boolean).join(' · '),
       lingua: d.lingua || null,
-      testo: v.valido ? d.testo : null,
+      testo: d.testo,
       licenza: 'da verificare (Plazi TreatmentBank)',
       stato: v.valido ? 'approvato' : 'scartato',
       motivo_scarto: v.motivo,
@@ -104,6 +104,6 @@ function riassumi(righe) {
     motivo_scarto: r.motivo_scarto,
     punteggio: r.punteggio,
     lunghezza_testo: r.testo ? r.testo.length : 0,
-    inizio_testo: r.testo ? r.testo.slice(0, 300) : null,
+    inizio_testo: r.testo ? r.testo.slice(0, 700) : null,
   }));
 }

@@ -8,6 +8,7 @@ import { NextResponse } from 'next/server';
 import { supabaseServer } from '../../../lib/supabase-server';
 import { cercaPlazi, valutaTestoBotanico } from '../../../lib/plazi';
 import { cercaWfo } from '../../../lib/wfo';
+import { cercaTela } from '../../../lib/tela';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -16,6 +17,7 @@ export const maxDuration = 60;
 const FONTI = [
   { nome: 'PLAZI', chiave: 'plazi', cerca: (nome) => cercaPlazi(nome) },
   { nome: 'WFO', chiave: 'wfo', cerca: (nome, autore) => cercaWfo(nome, autore) },
+  { nome: 'TELA', chiave: 'tela', cerca: (nome, autore, rango) => cercaTela(nome, rango) }, // Description de Coste (pubblico dominio, in francese)
 ];
 
 export async function GET(richiesta) {
@@ -29,7 +31,7 @@ export async function GET(richiesta) {
 
   const { data: taxon, error: erroreTaxon } = await supabaseServer
     .from('taxa')
-    .select('id, nome_accettato, autore, dati')
+    .select('id, nome_accettato, autore, rango, dati')
     .eq('col_key', col)
     .maybeSingle();
   if (erroreTaxon) return NextResponse.json({ errore: erroreTaxon.message }, { status: 500 });
@@ -54,6 +56,7 @@ export async function GET(richiesta) {
   };
 
   const resoconto = [];
+  let nuoviApprovati = 0;
   for (const fonte of FONTI) {
     if (soloFonte && soloFonte !== fonte.chiave) continue;
 
@@ -68,7 +71,7 @@ export async function GET(richiesta) {
 
     let esito;
     try {
-      esito = await fonte.cerca(taxon.nome_accettato, taxon.autore);
+      esito = await fonte.cerca(taxon.nome_accettato, taxon.autore, taxon.rango);
     } catch (e) {
       resoconto.push({ fonte: fonte.nome, errore: 'non risponde: ' + e.message });
       continue;
@@ -118,11 +121,12 @@ export async function GET(richiesta) {
       resoconto.push({ fonte: fonte.nome, errore: 'salvataggio fallito: ' + erroreSalva.message, log: esito.log });
       continue;
     }
+    nuoviApprovati += righe.filter((r) => r.stato === 'approvato').length;
     const { data } = await elenca(fonte.nome);
     resoconto.push({ fonte: fonte.nome, dallaCache: false, log: esito.log, testi: riassumi(data) });
   }
 
-  return NextResponse.json({ taxon: taxon.nome_accettato, fonti: resoconto });
+  return NextResponse.json({ taxon: taxon.nome_accettato, nuoviApprovati, fonti: resoconto });
 }
 
 // risposta compatta: titolo, stato, lunghezza e l'inizio del testo (non tutto)
@@ -169,7 +173,7 @@ async function cercaSottoSinonimo(taxon, nome, rifai, soloFonte) {
 
     let esito;
     try {
-      esito = await fonte.cerca(sin.nome, sin.autore);
+      esito = await fonte.cerca(sin.nome, sin.autore, sin.rango);
     } catch (e) {
       resoconto.push({ fonte: fonte.nome, errore: 'non risponde: ' + e.message });
       continue;

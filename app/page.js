@@ -208,7 +208,7 @@ function Scheda({ t, apertaSubito, onElenco, onCompara, selezionata, senzaElench
       {etichette.length > 0 && <p className="mt-2 text-sm text-amber-800">Nome accettato per: {etichette.join(' · ')}</p>}
       {(t.auctItalia || []).length > 0 && (
         <div className="mt-2 text-xs text-gray-600">
-          <p>Il nome <span className="italic">{t.auctItalia[0].nome_usato}</span> è stato usato anche (auct.) per altre specie, secondo checklist minori (decide sempre COL XR):</p>
+          <p>In altre checklist il nome <span className="italic">{t.auctItalia[0].nome_usato}</span> è riferito (auct.) anche a:</p>
           <ul className="mt-1 list-disc pl-5">
             {t.auctItalia.map((x) => (
               <li key={x.binomio}>
@@ -538,7 +538,7 @@ export default function Home() {
           {risposta.infoNome.auct.length > 0 && (
             <div>
               <h3 className="font-semibold">
-                Il nome <span className="italic">{risposta.infoNome.nome}</span> è usato (auct.) anche per altre specie, secondo checklist minori
+                In altre checklist il nome <span className="italic">{risposta.infoNome.nome}</span> è riferito (auct.) anche a:
               </h3>
               <ul className="mt-1 list-disc pl-5">
                 {risposta.infoNome.auct.map((x) => (

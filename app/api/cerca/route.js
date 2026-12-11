@@ -46,6 +46,21 @@ export async function GET(richiesta) {
     return NextResponse.json({ errore: 'GBIF non risponde: ' + e.message }, { status: 502 });
   }
   if (parametri.get('grezzo') === '1') return NextResponse.json(dati);
+  if (parametri.get('auct') === '1') {
+    try {
+      const r = await fetch('https://api.gbif.org/v1/species?name=' + encodeURIComponent(q) + '&limit=1000');
+      const d = await r.json();
+      const righe = d.results || [];
+      const conAuct = righe.filter((x) => x.taxonomicStatus === 'MISAPPLIED' || /\bauct\b|\bsensu\b/i.test((x.authorship || '') + ' ' + (x.scientificName || '')));
+      return NextResponse.json({
+        righeTotali: righe.length,
+        righeConAuct: conAuct.length,
+        righe: conAuct.map((x) => ({ nome: x.scientificName, rango: x.rank, stato: x.taxonomicStatus, accettato: x.accepted || null, dataset: x.datasetKey })),
+      });
+    } catch (e) {
+      return NextResponse.json({ errore: e.message });
+    }
+  }
 
   let candidati = [];
   let erroreCandidati = null;

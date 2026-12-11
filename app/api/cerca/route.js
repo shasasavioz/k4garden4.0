@@ -48,7 +48,8 @@ export async function GET(richiesta) {
   let candidati = [];
   let erroreCandidati = null;
   try {
-    candidati = await candidatiPerNome(q);
+    // con &esatto=1 (schede di specie elevate e sottospecie) si vuole proprio quel taxon, senza gli omonimi
+    if (parametri.get('esatto') !== '1') candidati = await candidatiPerNome(q);
   } catch (e) {
     erroreCandidati = e.message;
   }

@@ -4,7 +4,7 @@
 //   &grezzo=1 risposta cruda di GBIF   &candidati=1 solo l'elenco dei candidati
 import { NextResponse } from 'next/server';
 import { supabaseServer } from '../../../lib/supabase-server';
-import { chiediGBIFGrezzo, taxonAccettato, candidatiPerNome, completaAutonimo, sinonimiDi } from '../../../lib/colxr';
+import { chiediGBIFGrezzo, taxonAccettato, candidatiPerNome, completaAutonimo, sinonimiDi, specieElevate } from '../../../lib/colxr';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -96,15 +96,21 @@ export async function GET(richiesta) {
   }
 
   // sinonimi di ciascun taxon accettato
-  const conSinonimi = await aGruppi(taxa, 5, async (t) => ({ t, s: await sinonimiDi(t) }));
+  const conSinonimi = await aGruppi(taxa, 5, async (t) => {
+    const [s, e] = await Promise.all([sinonimiDi(t), specieElevate(t)]);
+    return { t, s, e };
+  });
 
   // quello che c'era già salvato (per non perdere i sinonimi se questa volta GBIF non risponde)
   const { data: vecchi } = await supabaseServer.from('taxa').select('col_key, dati').in('col_key', taxa.map((t) => t.colKey));
   const vecchioDati = new Map((vecchi || []).map((r) => [r.col_key, r.dati || {}]));
 
-  const righe = conSinonimi.map(({ t, s }) => {
+  const righe = conSinonimi.map(({ t, s, e }) => {
     const sinonimi = s.errore && vecchioDati.get(t.colKey)?.sinonimi ? vecchioDati.get(t.colKey).sinonimi : s.sinonimi;
     t.sinonimi = sinonimi;
+    t.figli = s.errore && vecchioDati.get(t.colKey)?.figli ? vecchioDati.get(t.colKey).figli : s.figli || [];
+    t.elevate = e.errore && vecchioDati.get(t.colKey)?.elevate ? vecchioDati.get(t.colKey).elevate : e.elevate || [];
+    t.erroreElevate = e.errore;
     t.erroreSinonimi = s.errore;
     return {
       col_key: t.colKey,
@@ -113,7 +119,7 @@ export async function GET(richiesta) {
       rango: t.rango,
       famiglia: t.famiglia,
       stato: 'accettato',
-      dati: { nome_completo: t.nomeCompleto, nome_latino: t.nomeLatino, cercato: q, era_sinonimo: t.eraSinonimo, sinonimi },
+      dati: { nome_completo: t.nomeCompleto, nome_latino: t.nomeLatino, cercato: q, era_sinonimo: t.eraSinonimo, sinonimi, figli: t.figli, elevate: t.elevate },
       aggiornato_il: new Date().toISOString(),
     };
   });

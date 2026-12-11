@@ -6,6 +6,7 @@ import { NextResponse } from 'next/server';
 import { supabaseServer } from '../../../lib/supabase-server';
 import { chiediGemini } from '../../../lib/gemini';
 import { sceltaTesti, costruisciPrompt, verifica } from '../../../lib/caratteri';
+import { applicaDisegni } from '../../../lib/disegni';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -19,6 +20,8 @@ export async function GET(richiesta) {
   const { data: taxon } = await supabaseServer.from('taxa').select('id, nome_accettato').eq('col_key', col).maybeSingle();
   if (!taxon) return NextResponse.json({ errore: 'Taxon non trovato in "taxa". Cercalo prima con /api/cerca.' }, { status: 404 });
 
+  const genere = taxon.nome_accettato.split(' ')[0];
+
   const leggi = async () => {
     const { data, error } = await supabaseServer
       .from('caratteri')
@@ -31,7 +34,10 @@ export async function GET(richiesta) {
   if (!rifai) {
     const { data, error } = await leggi();
     if (error) return NextResponse.json({ errore: error.message }, { status: 500 });
-    if (data.length > 0) return NextResponse.json({ taxon: taxon.nome_accettato, dallaCache: true, caratteri: data });
+    if (data.length > 0) {
+      const pronti = data.map((c) => ({ ...c, fonte: c.fonti_testi?.titolo || null }));
+      return NextResponse.json({ taxon: taxon.nome_accettato, dallaCache: true, caratteri: await applicaDisegni(supabaseServer, genere, pronti) });
+    }
   }
 
   const { data: righe, error: erroreTesti } = await supabaseServer
@@ -80,7 +86,11 @@ export async function GET(richiesta) {
     dallaCache: false,
     modello: ia.modello,
     salvati: buoni.length,
-    caratteri: buoni.map((b) => ({ organo: b.organo, caratteristica: b.caratteristica, dettaglio: b.dettaglio, citazione: b.citazione, fonte: b.fonte_titolo })),
+    caratteri: await applicaDisegni(
+      supabaseServer,
+      genere,
+      buoni.map((b) => ({ organo: b.organo, caratteristica: b.caratteristica, dettaglio: b.dettaglio, citazione: b.citazione, fonte: b.fonte_titolo }))
+    ),
     scartati,
     esclusi,
   });

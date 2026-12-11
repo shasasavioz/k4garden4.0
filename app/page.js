@@ -195,7 +195,7 @@ function Scheda({ t, apertaSubito, onElenco, onCompara, selezionata, senzaElench
           )}
           {!senzaElenchi && (t.auctItalia || []).length > 0 && (
             <button type="button" onClick={() => onElenco(t, 'auct')} className="rounded bg-amber-700 px-3 py-1.5 text-sm text-white hover:bg-amber-600">
-              Usato con auct. in Italia: schede delle specie a cui porta ({t.auctItalia.length}) →
+              Usato con auct.: schede delle specie a cui porta ({t.auctItalia.length}) →
             </button>
           )}
           {!senzaElenchi && figli.length > 0 && (
@@ -207,16 +207,26 @@ function Scheda({ t, apertaSubito, onElenco, onCompara, selezionata, senzaElench
       )}
       {etichette.length > 0 && <p className="mt-2 text-sm text-amber-800">Nome accettato per: {etichette.join(' · ')}</p>}
       {(t.auctItalia || []).length > 0 && (
-        <p className="mt-2 text-xs text-gray-600">
-          In Italia (Dryades) il nome <span className="italic">{t.auctItalia[0].nome_usato}</span> {[...new Set(t.auctItalia.flatMap((x) => x.sensu))].join('; ')} è stato usato anche per:{' '}
-          {t.auctItalia.map((x, i) => (
-            <span key={x.binomio}>
-              {i > 0 ? '; ' : ''}
-              <span className="italic">{x.binomio}</span> {x.autore}
-            </span>
-          ))}
-          .
-        </p>
+        <div className="mt-2 text-xs text-gray-600">
+          <p>Il nome <span className="italic">{t.auctItalia[0].nome_usato}</span> è stato usato anche (auct.) per altre specie, secondo checklist minori (decide sempre COL XR):</p>
+          <ul className="mt-1 list-disc pl-5">
+            {t.auctItalia.map((x) => (
+              <li key={x.binomio}>
+                <span className="italic">{x.binomio}</span> {x.autore} — «{x.sensu.join('; ')}» <span className="text-gray-500">({(x.fonti || []).slice(0, 3).join('; ')}{(x.fonti || []).length > 3 ? '…' : ''})</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {(t.auctIrrisolti || []).length > 0 && (
+        <details className="mt-2 text-xs text-gray-600">
+          <summary className="cursor-pointer">Usi con auct. non assegnati a nessuna specie ({t.auctIrrisolti.length})</summary>
+          <ul className="mt-1 list-disc pl-5">
+            {t.auctIrrisolti.map((x) => (
+              <li key={x.nome + x.sensu}>{x.motivo}</li>
+            ))}
+          </ul>
+        </details>
       )}
       {t.daCandidati?.length === 0 && t.eraSinonimo && (
         <p className="mt-2 text-sm text-amber-800">

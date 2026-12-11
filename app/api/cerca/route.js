@@ -4,7 +4,7 @@
 //   &grezzo=1 risposta cruda di GBIF   &candidati=1 solo l'elenco dei candidati
 import { NextResponse } from 'next/server';
 import { supabaseServer } from '../../../lib/supabase-server';
-import { accettatoDaDryades, auctPerNome } from '../../../lib/dryades';
+import { accettatoDaDryades, auctPerNome, cercaDryades } from '../../../lib/dryades';
 import { chiediGBIFGrezzo, taxonAccettato, candidatiPerNome, completaAutonimo, sinonimiDi, specieElevate } from '../../../lib/colxr';
 
 export const dynamic = 'force-dynamic';
@@ -45,6 +45,13 @@ export async function GET(richiesta) {
     return NextResponse.json({ errore: 'GBIF non risponde: ' + e.message }, { status: 502 });
   }
   if (parametri.get('grezzo') === '1') return NextResponse.json(dati);
+    if (parametri.get('dryades') === '1') {
+    try {
+      return NextResponse.json({ attivo: process.env.DRYADES_ATTIVO === '1', righe: await cercaDryades(q) });
+    } catch (e) {
+      return NextResponse.json({ attivo: process.env.DRYADES_ATTIVO === '1', errore: e.message });
+    }
+  }
 
   let candidati = [];
   let erroreCandidati = null;

@@ -144,22 +144,8 @@ function NomeTaxon({ t }) {
   );
 }
 
-// Una scheda "piccola" cliccabile (come nella 2.0): nome, autore, da cosa deriva. Il clic apre la pagina di quel taxon.
-function SchedinaTaxon({ nome, autore, dettaglio, onApri }) {
-  return (
-    <button
-      type="button"
-      onClick={() => onApri(nome)}
-      className="block w-full rounded border border-green-700 bg-green-50 px-3 py-2 text-left text-sm hover:bg-green-100"
-    >
-      <span className="italic font-semibold">{nome}</span> <span className="text-gray-600">{autore}</span>
-      {dettaglio && <span className="block text-xs text-gray-600">{dettaglio}</span>}
-    </button>
-  );
-}
-
 // Una scheda. Quelle "aperta" mostrano subito i caratteri; le altre hanno un pulsante che li prepara quando serve.
-function Scheda({ t, apertaSubito, onApri }) {
+function Scheda({ t, apertaSubito, onElenco }) {
   const [aperta, setAperta] = useState(apertaSubito);
   const sinonimi = t.sinonimi || [];
   const figli = t.figli || [];
@@ -176,6 +162,20 @@ function Scheda({ t, apertaSubito, onApri }) {
       <p className="mt-1 text-sm text-gray-600">
         {t.rango?.toLowerCase()} · {t.famiglia}
       </p>
+      {(elevate.length > 0 || figli.length > 0) && (
+        <div className="mt-3 flex flex-wrap gap-2">
+          {elevate.length > 0 && (
+            <button type="button" onClick={() => onElenco(t, 'elevate')} className="rounded bg-green-800 px-3 py-1.5 text-sm text-white hover:bg-green-700">
+              Ora riconosciute come specie a sé ({elevate.length}) →
+            </button>
+          )}
+          {figli.length > 0 && (
+            <button type="button" onClick={() => onElenco(t, 'figli')} className="rounded bg-green-800 px-3 py-1.5 text-sm text-white hover:bg-green-700">
+              Sottospecie e varietà ({figli.length}) →
+            </button>
+          )}
+        </div>
+      )}
       {t.daCandidati?.length > 0 && <p className="mt-2 text-sm text-amber-800">Nome accettato per: {t.daCandidati.join(' · ')}</p>}
       {t.daCandidati?.length === 0 && t.eraSinonimo && (
         <p className="mt-2 text-sm text-amber-800">
@@ -206,34 +206,61 @@ function Scheda({ t, apertaSubito, onApri }) {
         </button>
       )}
 
-      {elevate.length > 0 && (
-        <div className="mt-5">
-          <h3 className="text-sm font-semibold text-gray-800">Ora riconosciute come specie a sé ({elevate.length})</h3>
-          <div className="mt-2 grid gap-2 sm:grid-cols-2">
-            {elevate.map((x) => (
-              <SchedinaTaxon
-                key={x.nome}
-                nome={x.nome}
-                autore={x.autore}
-                dettaglio={'ex ' + (x.exInfra || []).slice(0, 2).map((e) => e.nome).join(', ') + (x.famiglia ? ' · ' + x.famiglia : '')}
-                onApri={onApri}
-              />
-            ))}
-          </div>
-        </div>
-      )}
-
-      {figli.length > 0 && (
-        <div className="mt-5">
-          <h3 className="text-sm font-semibold text-gray-800">Sottospecie e varietà ancora riconosciute ({figli.length})</h3>
-          <div className="mt-2 grid gap-2 sm:grid-cols-2">
-            {figli.map((f) => (
-              <SchedinaTaxon key={f.nome} nome={f.nome} autore={f.autore} dettaglio={f.rango === 'VARIETY' ? 'varietà' : 'sottospecie'} onApri={onApri} />
-            ))}
-          </div>
-        </div>
-      )}
     </section>
+  );
+}
+
+// Pagina con le schede COMPLETE di tutte le specie elevate (o di tutte le sottospecie e varietà) di un taxon.
+// Le schede si preparano una dopo l'altra (3 alla volta) e compaiono man mano.
+function Elenco({ genere, padre, onElenco }) {
+  const voci = (genere === 'elevate' ? padre.elevate : padre.figli) || [];
+  const [risultati, setRisultati] = useState({});
+
+  useEffect(() => {
+    let attuale = true;
+    let prossimo = 0;
+    setRisultati({});
+    async function lavora() {
+      while (attuale) {
+        const i = prossimo++;
+        if (i >= voci.length) return;
+        let taxa = [];
+        try {
+          const r = await fetch('/api/cerca?q=' + encodeURIComponent(voci[i].nome));
+          const d = await r.json();
+          if (d.trovato) taxa = d.taxa || [];
+        } catch (e) {
+          taxa = [];
+        }
+        if (!attuale) return;
+        setRisultati((prima) => ({ ...prima, [i]: taxa }));
+      }
+    }
+    lavora();
+    lavora();
+    lavora();
+    return () => {
+      attuale = false;
+    };
+  }, [genere, padre.colKey]);
+
+  const fatte = Object.keys(risultati).length;
+  const schede = voci.flatMap((v, i) => (risultati[i] || []).map((t) => ({ t, chiave: i + '-' + t.colKey })));
+
+  return (
+    <div>
+      {fatte < voci.length && (
+        <p className="mt-4 text-sm text-gray-500">
+          Preparo le schede ({fatte}/{voci.length})…
+        </p>
+      )}
+      {schede.map(({ t, chiave }, indice) => (
+        <Scheda key={chiave} t={t} apertaSubito={indice < SCHEDE_SUBITO || t.caratteriPronti > 0} onElenco={onElenco} />
+      ))}
+      {fatte === voci.length && schede.length < voci.length && (
+        <p className="mt-4 text-sm text-gray-500">Alcune schede non sono state trovate in COL XR.</p>
+      )}
+    </div>
   );
 }
 
@@ -245,20 +272,21 @@ export default function Home() {
   const [risposta, setRisposta] = useState(null);
   const [suggerimenti, setSuggerimenti] = useState([]);
   const [tendina, setTendina] = useState(false);
-  const [storia, setStoria] = useState([]); // le ricerche precedenti, per il pulsante "Indietro"
+  const [vista, setVista] = useState(null); // null = risultato della ricerca; altrimenti { genere, padre } = pagina delle elevate / sottospecie
+  const [storia, setStoria] = useState([]); // le pagine precedenti, per il pulsante "Indietro"
 
-  // clic su una schedina (specie elevata, sottospecie): si va alla pagina di quel taxon, e si può tornare indietro
-  function apri(nomeTaxon) {
-    if (risposta?.cercato) setStoria((s) => [...s, risposta.cercato]);
+  // clic su una scheda: si va alla pagina con le schede delle specie elevate (o delle sottospecie e varietà) di quel taxon
+  function apriElenco(padre, genere) {
+    setStoria((s) => [...s, vista]);
+    setVista({ genere, padre });
     window.scrollTo?.({ top: 0 });
-    eseguiRicerca(nomeTaxon);
   }
 
   function indietro() {
     const prima = storia[storia.length - 1];
     setStoria((s) => s.slice(0, -1));
+    setVista(prima || null);
     window.scrollTo?.({ top: 0 });
-    if (prima) eseguiRicerca(prima);
   }
 
   // barra a tendina: dopo 3 lettere propone i nomi (senza autore, con subsp. e var.)
@@ -290,6 +318,7 @@ export default function Home() {
   function inviaForm(evento) {
     evento.preventDefault();
     setStoria([]);
+    setVista(null);
     setTendina(false);
     eseguiRicerca(nome);
   }
@@ -340,6 +369,7 @@ export default function Home() {
                 onClick={() => {
                   setTendina(false);
                   setStoria([]);
+                  setVista(null);
                   eseguiRicerca(x.nome);
                 }}
                 className="flex w-full flex-col px-3 py-2 text-left text-sm hover:bg-green-50"
@@ -355,34 +385,51 @@ export default function Home() {
         </ul>
       )}
 
-      {stato === 'errore' && (
+      {!vista && stato === 'errore' && (
         <p className="mt-6 rounded border border-red-300 bg-red-50 p-3 text-sm text-red-800">
           {risposta?.errore}
         </p>
       )}
 
-      {stato === 'fatto' && risposta && !risposta.trovato && (
+      {!vista && stato === 'fatto' && risposta && !risposta.trovato && (
         <p className="mt-6 rounded border border-yellow-300 bg-yellow-50 p-3 text-sm">
           COL XR non ha una corrispondenza esatta per «{risposta.cercato}». Controlla l&apos;ortografia.
         </p>
       )}
 
-      {storia.length > 0 && (
-        <button type="button" onClick={indietro} className="mt-4 rounded border border-gray-400 px-3 py-1 text-sm text-gray-700">
-          ← Indietro a «{storia[storia.length - 1]}»
-        </button>
+      {vista && (
+        <div>
+          <button type="button" onClick={indietro} className="mt-4 rounded border border-gray-400 px-3 py-1 text-sm text-gray-700">
+            ← Indietro
+          </button>
+          <h2 className="mt-4 text-lg">
+            {vista.genere === 'elevate' ? 'Ora riconosciute come specie a sé · ' : 'Sottospecie e varietà ancora riconosciute · '}
+            <span className="italic">{vista.padre.nomeLatino || vista.padre.nome}</span>
+          </h2>
+          {vista.genere === 'elevate' && (vista.padre.figli || []).length > 0 && (
+            <button
+              type="button"
+              onClick={() => apriElenco(vista.padre, 'figli')}
+              className="mt-3 rounded bg-green-800 px-3 py-1.5 text-sm text-white hover:bg-green-700"
+            >
+              Sottospecie e varietà di <span className="italic">{vista.padre.nomeLatino || vista.padre.nome}</span> ({vista.padre.figli.length}) →
+            </button>
+          )}
+          <Elenco key={vista.genere + vista.padre.colKey} genere={vista.genere} padre={vista.padre} onElenco={apriElenco} />
+        </div>
       )}
 
-      {stato === 'fatto' && risposta?.trovato && risposta.taxa?.length > 1 && (
+      {!vista && stato === 'fatto' && risposta?.trovato && risposta.taxa?.length > 1 && (
         <p className="mt-6 rounded border border-blue-200 bg-blue-50 p-3 text-sm">
           Per «{risposta.cercato}» COL XR conosce {risposta.taxa.length} taxa diversi: ecco le schede di tutti.
         </p>
       )}
 
-      {stato === 'fatto' &&
+      {!vista &&
+        stato === 'fatto' &&
         risposta?.trovato &&
         (risposta.taxa || []).map((t, i) => (
-          <Scheda key={t.colKey} t={t} apertaSubito={i < SCHEDE_SUBITO || t.caratteriPronti > 0} onApri={apri} />
+          <Scheda key={t.colKey} t={t} apertaSubito={i < SCHEDE_SUBITO || t.caratteriPronti > 0} onElenco={apriElenco} />
         ))}
     </main>
   );

@@ -312,12 +312,13 @@ export default function Home() {
   function comparaScheda(t) {
     if (!selezione) {
       setSelezione(t);
-    } else if (selezione.colKey === t.colKey) {
+    } else if (selezione.colKey && selezione.colKey === t.colKey) {
       // è la stessa specie (può comparire in due pagine): resta scelta, per toglierla c'è «annulla»
-      setAvvisoCompara('È la stessa specie già scelta: premi «Compara» su un\'altra scheda.');
+      setAvvisoCompara('È la stessa specie già scelta (codice ' + t.colKey + '): premi «Compara» su un\'altra scheda.');
     } else {
       setAvvisoCompara('');
       setConfronto({ a: selezione, b: t });
+      window.scrollTo?.({ top: 0 });
       setSelezione(null);
     }
   }

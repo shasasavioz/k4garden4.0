@@ -51,6 +51,13 @@ export async function GET(richiesta) {
     return NextResponse.json({ errore: 'Plazi non risponde: ' + e.message }, { status: 502 });
   }
 
+  if (!esito.riuscita) {
+    return NextResponse.json(
+      { errore: 'Plazi non ha risposto bene: riprova tra poco (non ho salvato niente).', log: esito.log },
+      { status: 502 }
+    );
+  }
+
   const righe = esito.documenti.map((d) => {
     const v = valutaTestoBotanico(d.corpo);
     return {
@@ -60,7 +67,7 @@ export async function GET(richiesta) {
       url: d.url,
       titolo: [d.titolo, d.autori, d.anno].filter(Boolean).join(' · '),
       lingua: d.lingua || null,
-      testo: v.valido ? d.testo : null,
+      testo: d.corpo,
       licenza: d.licenza || 'da verificare (Plazi TreatmentBank)',
       stato: v.valido ? 'approvato' : 'scartato',
       motivo_scarto: v.motivo,
@@ -105,6 +112,6 @@ function riassumi(righe) {
     punteggio: r.punteggio,
     licenza: r.licenza,
     lunghezza_testo: r.testo ? r.testo.length : 0,
-    inizio_testo: r.testo ? r.testo.slice(0, 300) : null,
+    inizio_testo: r.testo ? r.testo.slice(0, 700) : null,
   }));
 }

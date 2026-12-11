@@ -201,11 +201,18 @@ function Scheda({ t, apertaSubito, onElenco, onCompara, selezionata, senzaElench
         </div>
       )}
       {etichette.length > 0 && <p className="mt-2 text-sm text-amber-800">Nome accettato per: {etichette.join(' · ')}</p>}
-      {(t.auctItalia || []).map((x) => (
-        <p key={x.binomio} className="mt-2 text-xs text-gray-600">
-          In Italia (Dryades) il nome <span className="italic">{x.nome_usato}</span> {x.sensu.join('; ')} è stato usato anche per <span className="italic">{x.binomio}</span> {x.autore}.
+      {(t.auctItalia || []).length > 0 && (
+        <p className="mt-2 text-xs text-gray-600">
+          In Italia (Dryades) il nome <span className="italic">{t.auctItalia[0].nome_usato}</span> {[...new Set(t.auctItalia.flatMap((x) => x.sensu))].join('; ')} è stato usato anche per:{' '}
+          {t.auctItalia.map((x, i) => (
+            <span key={x.binomio}>
+              {i > 0 ? '; ' : ''}
+              <span className="italic">{x.binomio}</span> {x.autore}
+            </span>
+          ))}
+          .
         </p>
-      ))}
+      )}
       {t.daCandidati?.length === 0 && t.eraSinonimo && (
         <p className="mt-2 text-sm text-amber-800">
           Il nome cercato era un sinonimo: COL XR lo accetta come <span className="italic">{t.nomeLatino || t.nome}</span>.

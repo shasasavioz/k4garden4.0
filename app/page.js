@@ -99,7 +99,10 @@ function Caratteri({ colKey, sinonimiDaCercare = [] }) {
       {lista.map((c, i) => (
         <li key={i} className="flex gap-3 rounded border border-gray-200 bg-white p-3">
           {c.svg ? (
-            <div className="h-16 w-16 shrink-0 rounded border border-gray-200 bg-white" dangerouslySetInnerHTML={{ __html: c.svg }} />
+            <div className="flex shrink-0 gap-1">
+              <div className="h-16 w-16 shrink-0 rounded border border-gray-200 bg-white" dangerouslySetInnerHTML={{ __html: c.svg }} />
+              {c.svg2 && <div className="h-16 w-16 shrink-0 rounded border border-gray-200 bg-white" dangerouslySetInnerHTML={{ __html: c.svg2 }} />}
+            </div>
           ) : (
             <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded border border-dashed border-gray-300 text-[10px] text-gray-400">
               {c.chiave ? 'da disegnare' : ''}

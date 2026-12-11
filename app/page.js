@@ -533,6 +533,55 @@ export default function Home() {
           <Scheda key={t.colKey} t={t} apertaSubito={i < SCHEDE_SUBITO || t.caratteriPronti > 0} onElenco={apriElenco} onCompara={comparaScheda} selezionata={selezione?.colKey === t.colKey} />
         ))}
 
+      {!vista && stato === 'fatto' && risposta?.infoNome && (
+        <section className="mt-8 rounded border border-gray-300 bg-gray-50 p-4 text-sm text-gray-700">
+          {risposta.infoNome.auct.length > 0 && (
+            <div>
+              <h3 className="font-semibold">
+                Il nome <span className="italic">{risposta.infoNome.nome}</span> è usato (auct.) anche per altre specie, secondo checklist minori
+              </h3>
+              <ul className="mt-1 list-disc pl-5">
+                {risposta.infoNome.auct.map((x) => (
+                  <li key={x.binomio}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStoria([]);
+                        setVista(null);
+                        setNome(x.binomio);
+                        eseguiRicerca(x.binomio);
+                      }}
+                      className="italic text-green-800 underline"
+                    >
+                      {x.binomio}
+                    </button>{' '}
+                    {x.autore} — «{x.sensu.join('; ')}» <span className="text-xs text-gray-500">({(x.fonti || []).slice(0, 3).join('; ')})</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {(risposta.infoNome.nonAssegnati.length > 0 || risposta.infoNome.auctIrrisolti.length > 0) && (
+            <div className={risposta.infoNome.auct.length > 0 ? 'mt-4' : ''}>
+              <h3 className="font-semibold">Binomi irrisolti o non accettati (nessuna specie li accetta)</h3>
+              <ul className="mt-1 list-disc pl-5">
+                {risposta.infoNome.nonAssegnati.map((x) => (
+                  <li key={x.nome + x.autore + x.stato}>
+                    <span className="italic">{x.nome}</span> {x.autore} — {x.fonte}
+                    {x.pubblicazione ? ': ' + x.pubblicazione : ''}
+                    <span className="block text-xs text-gray-500">{x.motivo}</span>
+                  </li>
+                ))}
+                {risposta.infoNome.auctIrrisolti.map((x) => (
+                  <li key={x.nome + x.sensu}>{x.motivo}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <p className="mt-3 text-xs text-gray-500">Sono segnalazioni delle checklist: la scheda e il nome accettato li decide sempre COL XR.</p>
+        </section>
+      )}
+
       {confronto && <Confronto a={confronto.a} b={confronto.b} onChiudi={() => setConfronto(null)} />}
       {sceltaDue && !confronto && (
         <ScegliDue

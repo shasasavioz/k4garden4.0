@@ -4,7 +4,8 @@
 //   &grezzo=1 risposta cruda di GBIF   &candidati=1 solo l'elenco dei candidati
 import { NextResponse } from 'next/server';
 import { supabaseServer } from '../../../lib/supabase-server';
-import { accettatoDaDryades, auctPerNome, cercaDryades } from '../../../lib/dryades';
+import { auctDaGBIF, unisciAuct } from '../../../lib/auct';
+import { accettatoDaDryades, auctPerNome } from '../../../lib/dryades';
 import { chiediGBIFGrezzo, taxonAccettato, candidatiPerNome, completaAutonimo, sinonimiDi, specieElevate } from '../../../lib/colxr';
 
 export const dynamic = 'force-dynamic';
@@ -45,13 +46,6 @@ export async function GET(richiesta) {
     return NextResponse.json({ errore: 'GBIF non risponde: ' + e.message }, { status: 502 });
   }
   if (parametri.get('grezzo') === '1') return NextResponse.json(dati);
-    if (parametri.get('dryades') === '1') {
-    try {
-      return NextResponse.json({ attivo: process.env.DRYADES_ATTIVO === '1', righe: await cercaDryades(q) });
-    } catch (e) {
-      return NextResponse.json({ attivo: process.env.DRYADES_ATTIVO === '1', errore: e.message });
-    }
-  }
 
   let candidati = [];
   let erroreCandidati = null;
@@ -127,24 +121,28 @@ export async function GET(richiesta) {
   // sinonimi di ciascun taxon accettato
   const conSinonimi = await aGruppi(taxa, 5, async (t) => {
     const binomio = String(t.nome || '').split(/\s+/).slice(0, 2).join(' ');
-    const [s, e, d] = await Promise.all([
+    const [s, e, d, g] = await Promise.all([
       sinonimiDi(t),
       specieElevate(t),
       process.env.DRYADES_ATTIVO === '1' && binomio.includes(' ') ? auctPerNome(binomio) : Promise.resolve(null),
+      binomio.includes(' ') ? auctDaGBIF(binomio) : Promise.resolve(null),
     ]);
-    return { t, s, e, d };
+    return { t, s, e, d, g };
   });
 
   // quello che c'era già salvato (per non perdere i sinonimi se questa volta GBIF non risponde)
   const { data: vecchi } = await supabaseServer.from('taxa').select('col_key, dati').in('col_key', taxa.map((t) => t.colKey));
   const vecchioDati = new Map((vecchi || []).map((r) => [r.col_key, r.dati || {}]));
 
-  const righe = conSinonimi.map(({ t, s, e, d }) => {
+  const righe = conSinonimi.map(({ t, s, e, d, g }) => {
     const sinonimi = s.errore && vecchioDati.get(t.colKey)?.sinonimi ? vecchioDati.get(t.colKey).sinonimi : s.sinonimi;
     t.sinonimi = sinonimi;
     t.figli = s.errore && vecchioDati.get(t.colKey)?.figli ? vecchioDati.get(t.colKey).figli : s.figli || [];
     t.elevate = e.errore && vecchioDati.get(t.colKey)?.elevate ? vecchioDati.get(t.colKey).elevate : e.elevate || [];
-    t.auctItalia = d && !d.errore ? d.segnalazioni : vecchioDati.get(t.colKey)?.auct_italia || [];
+    // auct. segnalate: dalle checklist che GBIF raccoglie e da Dryades; se nessuna ha risposto resta quanto era già salvato
+    const risposte = [d, g].filter((x) => x && !x.errore);
+    t.auctItalia = risposte.length ? unisciAuct(...risposte.map((x) => x.segnalazioni)) : vecchioDati.get(t.colKey)?.auct_italia || [];
+    t.auctIrrisolti = g && !g.errore ? g.irrisolti : vecchioDati.get(t.colKey)?.auct_irrisolti || [];
     t.erroreElevate = e.errore;
     t.erroreSinonimi = s.errore;
     return {
@@ -154,7 +152,7 @@ export async function GET(richiesta) {
       rango: t.rango,
       famiglia: t.famiglia,
       stato: 'accettato',
-      dati: { nome_completo: t.nomeCompleto, nome_latino: t.nomeLatino, cercato: q, era_sinonimo: t.eraSinonimo, sinonimi, figli: t.figli, elevate: t.elevate, auct_italia: t.auctItalia },
+      dati: { nome_completo: t.nomeCompleto, nome_latino: t.nomeLatino, cercato: q, era_sinonimo: t.eraSinonimo, sinonimi, figli: t.figli, elevate: t.elevate, auct_italia: t.auctItalia, auct_irrisolti: t.auctIrrisolti },
       aggiornato_il: new Date().toISOString(),
     };
   });

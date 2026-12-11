@@ -17,10 +17,11 @@ export async function GET(richiesta) {
   const rifai = parametri.get('rifai') === '1';
   if (!col) return NextResponse.json({ errore: 'Manca ?col=CODICE (per esempio ?col=77VBG)' }, { status: 400 });
 
-  const { data: taxon } = await supabaseServer.from('taxa').select('id, nome_accettato').eq('col_key', col).maybeSingle();
+  const { data: taxon } = await supabaseServer.from('taxa').select('id, nome_accettato, dati').eq('col_key', col).maybeSingle();
   if (!taxon) return NextResponse.json({ errore: 'Taxon non trovato in "taxa". Cercalo prima con /api/cerca.' }, { status: 404 });
 
   const genere = taxon.nome_accettato.split(' ')[0];
+  const sinonimi = (taxon.dati?.sinonimi || []).filter((x) => x.cercabile).map((x) => x.nome);
 
   const leggi = async () => {
     const { data, error } = await supabaseServer
@@ -56,12 +57,12 @@ export async function GET(richiesta) {
     return NextResponse.json({ taxon: taxon.nome_accettato, caratteri: [], esclusi, nota: 'Tutti i testi sono stati esclusi.' });
   }
 
-  const ia = await chiediGemini(costruisciPrompt(taxon.nome_accettato, usabili));
+  const ia = await chiediGemini(costruisciPrompt(taxon.nome_accettato, usabili, sinonimi));
   if (ia.errore) {
     return NextResponse.json({ errore: 'Gemini non ha risposto (non ho salvato niente): ' + ia.errore, tentativi: ia.tentativi }, { status: 502 });
   }
 
-  const { buoni, scartati } = verifica(ia.json?.characters, usabili, taxon.nome_accettato);
+  const { buoni, scartati } = verifica(ia.json?.characters, usabili, taxon.nome_accettato, sinonimi);
 
   // si sostituiscono i caratteri precedenti SOLO se ce ne sono di nuovi buoni
   if (buoni.length > 0) {

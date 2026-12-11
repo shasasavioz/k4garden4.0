@@ -129,8 +129,19 @@ export async function GET(richiesta) {
     }
   }
 
+  // il nome CERCATO (non solo quello accettato): usi con auct. in altre checklist e nomi con autore che nessuna specie accetta
+  let infoNome = null;
+  const qBinomio = q.replace(/\s+(subsp|ssp|var|f|fo)\.?\s+.*$/i, '').trim().split(/\s+/);
+  if (parametri.get('esatto') !== '1' && qBinomio.length === 2 && /^[a-z]/.test(qBinomio[1])) {
+    const nomeQ = qBinomio[0].charAt(0).toUpperCase() + qBinomio[0].slice(1).toLowerCase() + ' ' + qBinomio[1].toLowerCase();
+    const [g, d] = await Promise.all([auctDaGBIF(nomeQ), process.env.DRYADES_ATTIVO === '1' ? auctPerNome(nomeQ) : Promise.resolve(null)]);
+    const auct = unisciAuct(...[g, d].filter((x) => x && !x.errore).map((x) => x.segnalazioni));
+    infoNome = { nome: nomeQ, auct, auctIrrisolti: g.irrisolti || [], nonAssegnati: g.nonAssegnati || [] };
+    if (!auct.length && !infoNome.auctIrrisolti.length && !infoNome.nonAssegnati.length) infoNome = null;
+  }
+
   if (!taxa.length) {
-    return NextResponse.json({ cercato: q, trovato: false, taxa: [], candidati, nota: 'COL XR non ha una corrispondenza esatta.' });
+    return NextResponse.json({ cercato: q, infoNome, trovato: false, taxa: [], candidati, nota: 'COL XR non ha una corrispondenza esatta.' });
   }
 
   // sinonimi di ciascun taxon accettato
@@ -185,5 +196,5 @@ export async function GET(richiesta) {
   // prima le schede già pronte, poi le altre (l'ordine di COL XR resta dentro ai due gruppi)
   taxa = taxa.map((t, i) => ({ t, i })).sort((a, b) => (b.t.caratteriPronti > 0) - (a.t.caratteriPronti > 0) || a.i - b.i).map((x) => x.t);
 
-  return NextResponse.json({ cercato: q, trovato: true, salvato: true, taxa, taxon: taxa[0], saltati, erroreCandidati, viaDryades, erroreDryades });
+  return NextResponse.json({ cercato: q, trovato: true, salvato: true, taxa, taxon: taxa[0], saltati, erroreCandidati, viaDryades, erroreDryades, infoNome });
 }

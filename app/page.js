@@ -3,11 +3,12 @@
 import { useEffect, useState } from 'react';
 
 // Caratteri di un taxon, letti dal database (se mancano, si preparano la prima volta: ci vuole qualche secondo).
-function Caratteri({ colKey }) {
+function Caratteri({ colKey, sinonimiDaCercare = [] }) {
   const [stato, setStato] = useState('carico'); // carico | fatto | vuoto | errore
   const [lista, setLista] = useState([]);
   const [messaggio, setMessaggio] = useState('');
   const [curatore, setCuratore] = useState(false);
+  const [avanzamento, setAvanzamento] = useState('');
 
   useEffect(() => {
     setCuratore(new URLSearchParams(window.location.search).get('curatore') === '1');
@@ -28,18 +29,47 @@ function Caratteri({ colKey }) {
         }
         if (annullato) return;
         if (r.status === 409) {
+          // nessun testo sotto il nome accettato: si prova ancora sotto i sinonimi
           setStato('vuoto');
           setMessaggio('Non ho ancora trovato fonti con una descrizione di questa specie.');
-          return;
-        }
-        if (d.errore) {
+        } else if (d.errore) {
           setStato('errore');
           setMessaggio(d.errore);
           return;
+        } else {
+          setLista(d.caratteri || []);
+          setStato((d.caratteri || []).length ? 'fatto' : 'vuoto');
+          if (!(d.caratteri || []).length) setMessaggio('Nessun carattere verificato per ora.');
         }
-        setLista(d.caratteri || []);
-        setStato((d.caratteri || []).length ? 'fatto' : 'vuoto');
-        if (!(d.caratteri || []).length) setMessaggio('Nessun carattere verificato per ora.');
+
+        // poi si cerca anche sotto i sinonimi (secondo COL XR): i testi finiscono nella scheda del nome accettato
+        let nuovi = 0;
+        for (let i = 0; i < sinonimiDaCercare.length; i++) {
+          if (annullato) return;
+          setAvanzamento('Cerco anche sotto i sinonimi (' + (i + 1) + '/' + sinonimiDaCercare.length + ')…');
+          try {
+            const rs = await fetch('/api/fonti?col=' + encodeURIComponent(colKey) + '&sinonimo=' + encodeURIComponent(sinonimiDaCercare[i]));
+            const ds = await rs.json();
+            nuovi += ds.nuoviApprovati || 0;
+          } catch (e) {
+            // un sinonimo che non risponde non blocca la scheda
+          }
+        }
+        if (annullato) return;
+        if (nuovi > 0) {
+          setAvanzamento('Aggiorno i caratteri con i nuovi testi…');
+          try {
+            const r2 = await fetch('/api/caratteri?col=' + encodeURIComponent(colKey) + '&rifai=1');
+            const d2 = await r2.json();
+            if (!annullato && (d2.caratteri || []).length) {
+              setLista(d2.caratteri);
+              setStato('fatto');
+            }
+          } catch (e) {
+            // restano i caratteri di prima
+          }
+        }
+        if (!annullato) setAvanzamento('');
       } catch (e) {
         if (!annullato) {
           setStato('errore');
@@ -54,9 +84,17 @@ function Caratteri({ colKey }) {
   }, [colKey]);
 
   if (stato === 'carico') return <p className="mt-4 text-sm text-gray-500">Preparo i caratteri… (la prima volta ci vuole qualche secondo)</p>;
-  if (stato !== 'fatto') return <p className="mt-4 text-sm text-gray-600">{messaggio}</p>;
+  if (stato !== 'fatto')
+    return (
+      <div className="mt-4 text-sm text-gray-600">
+        <p>{messaggio}</p>
+        {avanzamento && <p className="mt-1 text-gray-500">{avanzamento}</p>}
+      </div>
+    );
 
   return (
+    <>
+    {avanzamento && <p className="mt-4 text-sm text-gray-500">{avanzamento}</p>}
     <ul className="mt-4 grid gap-3 sm:grid-cols-2">
       {lista.map((c, i) => (
         <li key={i} className="flex gap-3 rounded border border-gray-200 bg-white p-3">
@@ -82,8 +120,63 @@ function Caratteri({ colKey }) {
         </li>
       ))}
     </ul>
+    </>
   );
 }
+
+// Una scheda. Quelle "aperta" mostrano subito i caratteri; le altre hanno un pulsante che li prepara quando serve.
+function Scheda({ t, apertaSubito }) {
+  const [aperta, setAperta] = useState(apertaSubito);
+  const sinonimi = t.sinonimi || [];
+  const daCercare = sinonimi.filter((x) => x.cercabile).map((x) => x.nome);
+  const etichettaStato = (x) =>
+    x.stato === 'MISAPPLIED' ? ' (applicato erroneamente)' : x.stato === 'AMBIGUOUS_SYNONYM' ? ' (ambiguo)' : x.stato === 'PROPARTE_SYNONYM' ? ' (in parte)' : '';
+
+  return (
+    <section className="mt-6 rounded border border-gray-200 bg-white p-4">
+      <h2 className="text-xl">
+        <span className="italic">{t.nomeLatino || t.nome}</span>{' '}
+        <span className="text-gray-600">
+          {t.autore}
+          {t.autoreDellaSpecie ? ' (autore della specie)' : ''}
+        </span>
+      </h2>
+      <p className="mt-1 text-sm text-gray-600">
+        {t.rango?.toLowerCase()} · {t.famiglia}
+      </p>
+      {t.daCandidati?.length > 0 && <p className="mt-2 text-sm text-amber-800">Nome accettato per: {t.daCandidati.join(' · ')}</p>}
+      {t.daCandidati?.length === 0 && t.eraSinonimo && (
+        <p className="mt-2 text-sm text-amber-800">
+          Il nome cercato era un sinonimo: COL XR lo accetta come <span className="italic">{t.nomeLatino || t.nome}</span>.
+        </p>
+      )}
+      {sinonimi.length > 0 && (
+        <details className="mt-2 text-sm text-gray-700">
+          <summary className="cursor-pointer">Sinonimi secondo COL XR ({sinonimi.length})</summary>
+          <ul className="mt-1 list-disc pl-5">
+            {sinonimi.map((x) => (
+              <li key={x.nomeCompleto}>
+                <span className="italic">{x.nome}</span> {x.autore}
+                <span className="text-gray-500">{etichettaStato(x)}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      {t.erroreSinonimi && <p className="mt-1 text-xs text-gray-400">Sinonimi non disponibili ora: {t.erroreSinonimi}</p>}
+
+      {aperta ? (
+        <Caratteri key={t.colKey} colKey={t.colKey} sinonimiDaCercare={daCercare} />
+      ) : (
+        <button type="button" onClick={() => setAperta(true)} className="mt-4 rounded border border-green-800 px-3 py-1 text-sm text-green-800">
+          Mostra la scheda (caratteri e disegni)
+        </button>
+      )}
+    </section>
+  );
+}
+
+const SCHEDE_SUBITO = 3; // le prime schede si aprono da sole; le schede già pronte nel database si aprono sempre
 
 export default function Home() {
   const [nome, setNome] = useState('');
@@ -135,66 +228,23 @@ export default function Home() {
         </p>
       )}
 
-      {stato === 'fatto' && risposta?.candidati?.length > 1 && (
-        <section className="mt-6 rounded border border-blue-200 bg-blue-50 p-4 text-sm">
-          <p className="font-medium">
-            Attenzione: per «{risposta.cercato}» COL XR conosce {risposta.candidati.length} taxa con questo nome.
-          </p>
-          <ul className="mt-2 space-y-2">
-            {risposta.candidati.map((c) => (
-              <li key={c.chiave} className="rounded border border-blue-100 bg-white p-2">
-                <span className="italic">{c.nome}</span> {c.autore}{' '}
-                <span className="text-gray-500">· {c.rango?.toLowerCase()} · {c.stato?.toLowerCase()}</span>
-                {c.accettatoNome && (
-                  <div className="text-gray-700">
-                    → accettato come <span className="italic">{c.accettatoNome}</span>{' '}
-                    <button
-                      type="button"
-                      onClick={() => eseguiRicerca(c.accettatoNome)}
-                      className="ml-1 rounded border border-green-800 px-2 py-0.5 text-xs text-green-800"
-                    >
-                      Apri
-                    </button>
-                  </div>
-                )}
-                {!c.accettatoNome && (
-                  <button
-                    type="button"
-                    onClick={() => eseguiRicerca(c.nomeCompleto)}
-                    className="mt-1 rounded border border-green-800 px-2 py-0.5 text-xs text-green-800"
-                  >
-                    Apri
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
       {stato === 'fatto' && risposta && !risposta.trovato && (
         <p className="mt-6 rounded border border-yellow-300 bg-yellow-50 p-3 text-sm">
           COL XR non ha una corrispondenza esatta per «{risposta.cercato}». Controlla l&apos;ortografia.
         </p>
       )}
 
-      {stato === 'fatto' && risposta?.trovato && (risposta.candidati?.length || 0) <= 1 && (
-        <section className="mt-6 rounded border border-gray-200 bg-white p-4">
-          <h2 className="text-xl">
-            <span className="italic">{risposta.taxon.nome}</span>{' '}
-            <span className="text-gray-600">{risposta.taxon.autore}</span>
-          </h2>
-          <p className="mt-1 text-sm text-gray-600">
-            {risposta.taxon.rango?.toLowerCase()} · {risposta.taxon.famiglia}
-          </p>
-          {risposta.taxon.eraSinonimo && (
-            <p className="mt-2 text-sm text-amber-800">
-              Il nome cercato era un sinonimo: COL XR lo accetta come <span className="italic">{risposta.taxon.nome}</span>.
-            </p>
-          )}
-          <Caratteri key={risposta.taxon.colKey} colKey={risposta.taxon.colKey} />
-        </section>
+      {stato === 'fatto' && risposta?.trovato && risposta.taxa?.length > 1 && (
+        <p className="mt-6 rounded border border-blue-200 bg-blue-50 p-3 text-sm">
+          Per «{risposta.cercato}» COL XR conosce {risposta.taxa.length} taxa diversi: ecco le schede di tutti.
+        </p>
       )}
+
+      {stato === 'fatto' &&
+        risposta?.trovato &&
+        (risposta.taxa || []).map((t, i) => (
+          <Scheda key={t.colKey} t={t} apertaSubito={i < SCHEDE_SUBITO || t.caratteriPronti > 0} />
+        ))}
     </main>
   );
 }

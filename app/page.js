@@ -296,7 +296,17 @@ function Elenco({ genere, padre, onElenco, onCompara, selezione }) {
   }, [genere, padre.colKey]);
 
   const fatte = Object.keys(risultati).length;
-  const schede = voci.flatMap((v, i) => (risultati[i] || []).map((t) => ({ t, chiave: i + '-' + t.colKey })));
+  // nella pagina delle auct. una voce può portare alla stessa specie della scheda in alto (es. puberula = sinonimo di pusilla): non si ripete
+  const viste = new Set(genere === 'auct' ? [padre.colKey] : []);
+  const schede = voci.flatMap((v, i) =>
+    (risultati[i] || [])
+      .filter((t) => {
+        if (viste.has(t.colKey)) return false;
+        if (genere === 'auct') viste.add(t.colKey);
+        return true;
+      })
+      .map((t) => ({ t, chiave: i + '-' + t.colKey }))
+  );
 
   return (
     <div>
@@ -313,7 +323,12 @@ function Elenco({ genere, padre, onElenco, onCompara, selezione }) {
       {schede.map(({ t, chiave }, indice) => (
         <Scheda key={chiave} t={t} apertaSubito={indice < SCHEDE_SUBITO || t.caratteriPronti > 0} onElenco={onElenco} onCompara={onCompara} selezionata={selezione?.colKey === t.colKey} />
       ))}
-      {fatte === voci.length && schede.length < voci.length && (
+      {genere === 'auct' && fatte === voci.length && schede.length === 0 && (
+        <p className="mt-4 rounded border border-amber-300 bg-amber-50 p-3 text-sm">
+          Secondo COL XR i nomi segnalati portano alla stessa specie della scheda in alto (sono suoi sinonimi): non c&apos;è un&apos;altra scheda da mostrare.
+        </p>
+      )}
+      {genere !== 'auct' && fatte === voci.length && schede.length < voci.length && (
         <p className="mt-4 text-sm text-gray-500">Alcune schede non sono state trovate in COL XR.</p>
       )}
     </div>

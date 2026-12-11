@@ -305,6 +305,7 @@ export default function Home() {
   const [storia, setStoria] = useState([]); // le pagine precedenti, per il pulsante "Indietro"
   const [selezione, setSelezione] = useState(null); // la prima scheda scelta col tasto "Compara"
   const [confronto, setConfronto] = useState(null); // { a, b }: i due taxa da confrontare
+  const [avvisoCompara, setAvvisoCompara] = useState('');
   const [sceltaDue, setSceltaDue] = useState(false); // la pagina "Compara due specie" con le due barre
 
   // tasto "Compara" di una scheda: la prima si ricorda, alla seconda si apre il confronto
@@ -312,8 +313,10 @@ export default function Home() {
     if (!selezione) {
       setSelezione(t);
     } else if (selezione.colKey === t.colKey) {
-      setSelezione(null);
+      // è la stessa specie (può comparire in due pagine): resta scelta, per toglierla c'è «annulla»
+      setAvvisoCompara('È la stessa specie già scelta: premi «Compara» su un\'altra scheda.');
     } else {
+      setAvvisoCompara('');
       setConfronto({ a: selezione, b: t });
       setSelezione(null);
     }
@@ -414,7 +417,8 @@ export default function Home() {
       {selezione && (
         <p className="mt-2 rounded border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900">
           Scelta: <span className="italic">{selezione.nomeLatino || selezione.nome}</span>. Premi «Compara» su un&apos;altra scheda per confrontarle.{' '}
-          <button type="button" onClick={() => setSelezione(null)} className="underline">
+          {avvisoCompara && <strong>{avvisoCompara} </strong>}
+          <button type="button" onClick={() => { setSelezione(null); setAvvisoCompara(''); }} className="underline">
             annulla
           </button>
         </p>

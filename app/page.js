@@ -144,10 +144,26 @@ function NomeTaxon({ t }) {
   );
 }
 
+// Una scheda "piccola" cliccabile (come nella 2.0): nome, autore, da cosa deriva. Il clic apre la pagina di quel taxon.
+function SchedinaTaxon({ nome, autore, dettaglio, onApri }) {
+  return (
+    <button
+      type="button"
+      onClick={() => onApri(nome)}
+      className="block w-full rounded border border-green-700 bg-green-50 px-3 py-2 text-left text-sm hover:bg-green-100"
+    >
+      <span className="italic font-semibold">{nome}</span> <span className="text-gray-600">{autore}</span>
+      {dettaglio && <span className="block text-xs text-gray-600">{dettaglio}</span>}
+    </button>
+  );
+}
+
 // Una scheda. Quelle "aperta" mostrano subito i caratteri; le altre hanno un pulsante che li prepara quando serve.
-function Scheda({ t, apertaSubito }) {
+function Scheda({ t, apertaSubito, onApri }) {
   const [aperta, setAperta] = useState(apertaSubito);
   const sinonimi = t.sinonimi || [];
+  const figli = t.figli || [];
+  const elevate = t.elevate || [];
   const daCercare = sinonimi.filter((x) => x.cercabile).map((x) => x.nome).slice(0, MASSIMO_SINONIMI_CERCATI);
   const etichettaStato = (x) =>
     x.stato === 'MISAPPLIED' ? ' (applicato erroneamente)' : x.stato === 'AMBIGUOUS_SYNONYM' ? ' (ambiguo)' : x.stato === 'PROPARTE_SYNONYM' ? ' (in parte)' : '';
@@ -179,6 +195,7 @@ function Scheda({ t, apertaSubito }) {
           </ul>
         </details>
       )}
+      {t.erroreElevate && <p className="mt-1 text-xs text-gray-400">Specie elevate non disponibili ora: {t.erroreElevate}</p>}
       {t.erroreSinonimi && <p className="mt-1 text-xs text-gray-400">Sinonimi non disponibili ora: {t.erroreSinonimi}</p>}
 
       {aperta ? (
@@ -187,6 +204,34 @@ function Scheda({ t, apertaSubito }) {
         <button type="button" onClick={() => setAperta(true)} className="mt-4 rounded border border-green-800 px-3 py-1 text-sm text-green-800">
           Mostra la scheda (caratteri e disegni)
         </button>
+      )}
+
+      {elevate.length > 0 && (
+        <div className="mt-5">
+          <h3 className="text-sm font-semibold text-gray-800">Ora riconosciute come specie a sé ({elevate.length})</h3>
+          <div className="mt-2 grid gap-2 sm:grid-cols-2">
+            {elevate.map((x) => (
+              <SchedinaTaxon
+                key={x.nome}
+                nome={x.nome}
+                autore={x.autore}
+                dettaglio={'ex ' + (x.exInfra || []).slice(0, 2).map((e) => e.nome).join(', ') + (x.famiglia ? ' · ' + x.famiglia : '')}
+                onApri={onApri}
+              />
+            ))}
+          </div>
+        </div>
+      )}
+
+      {figli.length > 0 && (
+        <div className="mt-5">
+          <h3 className="text-sm font-semibold text-gray-800">Sottospecie e varietà ancora riconosciute ({figli.length})</h3>
+          <div className="mt-2 grid gap-2 sm:grid-cols-2">
+            {figli.map((f) => (
+              <SchedinaTaxon key={f.nome} nome={f.nome} autore={f.autore} dettaglio={f.rango === 'VARIETY' ? 'varietà' : 'sottospecie'} onApri={onApri} />
+            ))}
+          </div>
+        </div>
       )}
     </section>
   );
@@ -200,6 +245,21 @@ export default function Home() {
   const [risposta, setRisposta] = useState(null);
   const [suggerimenti, setSuggerimenti] = useState([]);
   const [tendina, setTendina] = useState(false);
+  const [storia, setStoria] = useState([]); // le ricerche precedenti, per il pulsante "Indietro"
+
+  // clic su una schedina (specie elevata, sottospecie): si va alla pagina di quel taxon, e si può tornare indietro
+  function apri(nomeTaxon) {
+    if (risposta?.cercato) setStoria((s) => [...s, risposta.cercato]);
+    window.scrollTo?.({ top: 0 });
+    eseguiRicerca(nomeTaxon);
+  }
+
+  function indietro() {
+    const prima = storia[storia.length - 1];
+    setStoria((s) => s.slice(0, -1));
+    window.scrollTo?.({ top: 0 });
+    if (prima) eseguiRicerca(prima);
+  }
 
   // barra a tendina: dopo 3 lettere propone i nomi (senza autore, con subsp. e var.)
   useEffect(() => {
@@ -229,6 +289,7 @@ export default function Home() {
 
   function inviaForm(evento) {
     evento.preventDefault();
+    setStoria([]);
     setTendina(false);
     eseguiRicerca(nome);
   }
@@ -278,6 +339,7 @@ export default function Home() {
                 type="button"
                 onClick={() => {
                   setTendina(false);
+                  setStoria([]);
                   eseguiRicerca(x.nome);
                 }}
                 className="flex w-full flex-col px-3 py-2 text-left text-sm hover:bg-green-50"
@@ -305,6 +367,12 @@ export default function Home() {
         </p>
       )}
 
+      {storia.length > 0 && (
+        <button type="button" onClick={indietro} className="mt-4 rounded border border-gray-400 px-3 py-1 text-sm text-gray-700">
+          ← Indietro a «{storia[storia.length - 1]}»
+        </button>
+      )}
+
       {stato === 'fatto' && risposta?.trovato && risposta.taxa?.length > 1 && (
         <p className="mt-6 rounded border border-blue-200 bg-blue-50 p-3 text-sm">
           Per «{risposta.cercato}» COL XR conosce {risposta.taxa.length} taxa diversi: ecco le schede di tutti.
@@ -314,7 +382,7 @@ export default function Home() {
       {stato === 'fatto' &&
         risposta?.trovato &&
         (risposta.taxa || []).map((t, i) => (
-          <Scheda key={t.colKey} t={t} apertaSubito={i < SCHEDE_SUBITO || t.caratteriPronti > 0} />
+          <Scheda key={t.colKey} t={t} apertaSubito={i < SCHEDE_SUBITO || t.caratteriPronti > 0} onApri={apri} />
         ))}
     </main>
   );

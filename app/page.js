@@ -7,6 +7,11 @@ function Caratteri({ colKey }) {
   const [stato, setStato] = useState('carico'); // carico | fatto | vuoto | errore
   const [lista, setLista] = useState([]);
   const [messaggio, setMessaggio] = useState('');
+  const [curatore, setCuratore] = useState(false);
+
+  useEffect(() => {
+    setCuratore(new URLSearchParams(window.location.search).get('curatore') === '1');
+  }, []);
 
   useEffect(() => {
     let annullato = false;
@@ -55,15 +60,24 @@ function Caratteri({ colKey }) {
     <ul className="mt-4 grid gap-3 sm:grid-cols-2">
       {lista.map((c, i) => (
         <li key={i} className="flex gap-3 rounded border border-gray-200 bg-white p-3">
-          <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded border border-dashed border-gray-300 text-[10px] text-gray-400">
-            disegno
-          </div>
+          {c.svg ? (
+            <div className="h-16 w-16 shrink-0 rounded border border-gray-200 bg-white" dangerouslySetInnerHTML={{ __html: c.svg }} />
+          ) : (
+            <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded border border-dashed border-gray-300 text-[10px] text-gray-400">
+              {c.chiave ? 'da disegnare' : ''}
+            </div>
+          )}
           <div className="text-sm">
             <div className="text-xs uppercase tracking-wide text-gray-500">{c.organo}</div>
             <div>{c.dettaglio}</div>
             <div className="mt-1 text-xs text-gray-500">
               «{c.citazione}» — {c.fonte || c.fonti_testi?.titolo}
             </div>
+            {curatore && (
+              <div className="mt-1 break-all text-[10px] text-blue-700">
+                {c.chiave ? 'chiave: ' + c.chiave : 'nessun disegno: ' + c.perche}
+              </div>
+            )}
           </div>
         </li>
       ))}

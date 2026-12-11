@@ -124,22 +124,38 @@ function Caratteri({ colKey, sinonimiDaCercare = [] }) {
   );
 }
 
+const MASSIMO_SINONIMI_CERCATI = 1000; // si cerca sotto tutti i sinonimi: la prima volta ci vuole tempo, poi è tutto salvato
+
+// Nome con l'autore al posto giusto: un autonimo si scrive "Salvia rosmarinus Spenn. subsp. rosmarinus"
+function NomeTaxon({ t }) {
+  const m = String(t.nomeLatino || '').match(/^(\S+ \S+) (subsp\.|var\.|f\.) (\S+)$/);
+  if (m && t.autoreDellaSpecie) {
+    return (
+      <>
+        <span className="italic">{m[1]}</span> <span className="text-gray-600">{t.autore}</span> {m[2]}{' '}
+        <span className="italic">{m[3]}</span>
+      </>
+    );
+  }
+  return (
+    <>
+      <span className="italic">{t.nomeLatino || t.nome}</span> <span className="text-gray-600">{t.autore}</span>
+    </>
+  );
+}
+
 // Una scheda. Quelle "aperta" mostrano subito i caratteri; le altre hanno un pulsante che li prepara quando serve.
 function Scheda({ t, apertaSubito }) {
   const [aperta, setAperta] = useState(apertaSubito);
   const sinonimi = t.sinonimi || [];
-  const daCercare = sinonimi.filter((x) => x.cercabile).map((x) => x.nome);
+  const daCercare = sinonimi.filter((x) => x.cercabile).map((x) => x.nome).slice(0, MASSIMO_SINONIMI_CERCATI);
   const etichettaStato = (x) =>
     x.stato === 'MISAPPLIED' ? ' (applicato erroneamente)' : x.stato === 'AMBIGUOUS_SYNONYM' ? ' (ambiguo)' : x.stato === 'PROPARTE_SYNONYM' ? ' (in parte)' : '';
 
   return (
     <section className="mt-6 rounded border border-gray-200 bg-white p-4">
       <h2 className="text-xl">
-        <span className="italic">{t.nomeLatino || t.nome}</span>{' '}
-        <span className="text-gray-600">
-          {t.autore}
-          {t.autoreDellaSpecie ? ' (autore della specie)' : ''}
-        </span>
+        <NomeTaxon t={t} />
       </h2>
       <p className="mt-1 text-sm text-gray-600">
         {t.rango?.toLowerCase()} · {t.famiglia}

@@ -158,6 +158,12 @@ function NomeTaxon({ t }) {
   );
 }
 
+// Le specie segnalate con auct. che NON sono già sinonimi della specie della scheda (solo per quelle ha senso il tasto con le schede)
+function auctVersoAltre(t) {
+  const gia = new Set([String(t.nome || '').toLowerCase(), ...(t.sinonimi || []).map((s) => String(s.nome || '').toLowerCase())]);
+  return (t.auctItalia || []).filter((x) => !gia.has(String(x.binomio).toLowerCase()));
+}
+
 // Una scheda. Quelle "aperta" mostrano subito i caratteri; le altre hanno un pulsante che li prepara quando serve.
 function Scheda({ t, apertaSubito, onElenco, onCompara, selezionata, senzaElenchi }) {
   const [aperta, setAperta] = useState(apertaSubito);
@@ -177,7 +183,7 @@ function Scheda({ t, apertaSubito, onElenco, onCompara, selezionata, senzaElench
       <p className="mt-1 text-sm text-gray-600">
         {t.rango?.toLowerCase()} · {t.famiglia}
       </p>
-      {((!senzaElenchi && (elevate.length > 0 || figli.length > 0 || (t.auctItalia || []).length > 0)) || onCompara) && (
+      {((!senzaElenchi && (elevate.length > 0 || figli.length > 0 || auctVersoAltre(t).length > 0)) || onCompara) && (
         <div className="mt-3 flex flex-wrap gap-2">
           {onCompara && (
             <button
@@ -193,9 +199,9 @@ function Scheda({ t, apertaSubito, onElenco, onCompara, selezionata, senzaElench
               Ora riconosciute come specie a sé ({elevate.length}) →
             </button>
           )}
-          {!senzaElenchi && (t.auctItalia || []).length > 0 && (
+          {!senzaElenchi && auctVersoAltre(t).length > 0 && (
             <button type="button" onClick={() => onElenco(t, 'auct')} className="rounded bg-amber-700 px-3 py-1.5 text-sm text-white hover:bg-amber-600">
-              Usato con auct.: schede delle specie a cui porta ({t.auctItalia.length}) →
+              Usato con auct.: schede delle specie a cui porta ({auctVersoAltre(t).length}) →
             </button>
           )}
           {!senzaElenchi && figli.length > 0 && (
@@ -213,6 +219,7 @@ function Scheda({ t, apertaSubito, onElenco, onCompara, selezionata, senzaElench
             {t.auctItalia.map((x) => (
               <li key={x.binomio}>
                 <span className="italic">{x.binomio}</span> {x.autore} — «{x.sensu.join('; ')}» <span className="text-gray-500">({(x.fonti || []).slice(0, 3).join('; ')}{(x.fonti || []).length > 3 ? '…' : ''})</span>
+                {!auctVersoAltre(t).includes(x) && <span className="text-gray-500"> · per COL XR è già un sinonimo di questa specie</span>}
               </li>
             ))}
           </ul>
@@ -264,7 +271,7 @@ function Scheda({ t, apertaSubito, onElenco, onCompara, selezionata, senzaElench
 // Pagina con le schede COMPLETE di tutte le specie elevate (o di tutte le sottospecie e varietà) di un taxon.
 // Le schede si preparano una dopo l'altra (3 alla volta) e compaiono man mano.
 function Elenco({ genere, padre, onElenco, onCompara, selezione }) {
-  const voci = (genere === 'elevate' ? padre.elevate : genere === 'auct' ? (padre.auctItalia || []).map((x) => ({ nome: x.binomio })) : padre.figli) || [];
+  const voci = (genere === 'elevate' ? padre.elevate : genere === 'auct' ? auctVersoAltre(padre).map((x) => ({ nome: x.binomio })) : padre.figli) || [];
   const [risultati, setRisultati] = useState({});
 
   useEffect(() => {

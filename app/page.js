@@ -177,7 +177,7 @@ function Scheda({ t, apertaSubito, onElenco, onCompara, selezionata, senzaElench
       <p className="mt-1 text-sm text-gray-600">
         {t.rango?.toLowerCase()} · {t.famiglia}
       </p>
-      {((!senzaElenchi && (elevate.length > 0 || figli.length > 0)) || onCompara) && (
+      {((!senzaElenchi && (elevate.length > 0 || figli.length > 0 || (t.auctItalia || []).length > 0)) || onCompara) && (
         <div className="mt-3 flex flex-wrap gap-2">
           {onCompara && (
             <button
@@ -191,6 +191,11 @@ function Scheda({ t, apertaSubito, onElenco, onCompara, selezionata, senzaElench
           {!senzaElenchi && elevate.length > 0 && (
             <button type="button" onClick={() => onElenco(t, 'elevate')} className="rounded bg-green-800 px-3 py-1.5 text-sm text-white hover:bg-green-700">
               Ora riconosciute come specie a sé ({elevate.length}) →
+            </button>
+          )}
+          {!senzaElenchi && (t.auctItalia || []).length > 0 && (
+            <button type="button" onClick={() => onElenco(t, 'auct')} className="rounded bg-amber-700 px-3 py-1.5 text-sm text-white hover:bg-amber-600">
+              Usato con auct. in Italia: schede delle specie a cui porta ({t.auctItalia.length}) →
             </button>
           )}
           {!senzaElenchi && figli.length > 0 && (
@@ -249,7 +254,7 @@ function Scheda({ t, apertaSubito, onElenco, onCompara, selezionata, senzaElench
 // Pagina con le schede COMPLETE di tutte le specie elevate (o di tutte le sottospecie e varietà) di un taxon.
 // Le schede si preparano una dopo l'altra (3 alla volta) e compaiono man mano.
 function Elenco({ genere, padre, onElenco, onCompara, selezione }) {
-  const voci = (genere === 'elevate' ? padre.elevate : padre.figli) || [];
+  const voci = (genere === 'elevate' ? padre.elevate : genere === 'auct' ? (padre.auctItalia || []).map((x) => ({ nome: x.binomio })) : padre.figli) || [];
   const [risultati, setRisultati] = useState({});
 
   useEffect(() => {
@@ -293,7 +298,7 @@ function Elenco({ genere, padre, onElenco, onCompara, selezione }) {
       <p className="mt-6 text-xs font-semibold uppercase tracking-wide text-gray-500">Specie cercata (per confrontarla)</p>
       <Scheda key={'padre-' + padre.colKey} t={padre} apertaSubito onElenco={onElenco} onCompara={onCompara} selezionata={selezione?.colKey === padre.colKey} senzaElenchi />
       <p className="mt-8 text-xs font-semibold uppercase tracking-wide text-gray-500">
-        {genere === 'elevate' ? 'Ora riconosciute come specie a sé' : 'Sottospecie e varietà ancora riconosciute'}
+        {genere === 'elevate' ? 'Ora riconosciute come specie a sé' : genere === 'auct' ? 'Specie a cui portano gli usi con auct. in Italia' : 'Sottospecie e varietà ancora riconosciute'}
       </p>
       {schede.map(({ t, chiave }, indice) => (
         <Scheda key={chiave} t={t} apertaSubito={indice < SCHEDE_SUBITO || t.caratteriPronti > 0} onElenco={onElenco} onCompara={onCompara} selezionata={selezione?.colKey === t.colKey} />
@@ -483,7 +488,7 @@ export default function Home() {
             Compara due specie
           </button>
           <h2 className="mt-4 text-lg">
-            {vista.genere === 'elevate' ? 'Ora riconosciute come specie a sé · ' : 'Sottospecie e varietà ancora riconosciute · '}
+            {vista.genere === 'elevate' ? 'Ora riconosciute come specie a sé · ' : vista.genere === 'auct' ? 'Usi con auct. in Italia · ' : 'Sottospecie e varietà ancora riconosciute · '}
             <span className="italic">{vista.padre.nomeLatino || vista.padre.nome}</span>
           </h2>
           {vista.genere === 'elevate' && (vista.padre.figli || []).length > 0 && (

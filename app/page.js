@@ -159,7 +159,7 @@ function NomeTaxon({ t }) {
 }
 
 // Una scheda. Quelle "aperta" mostrano subito i caratteri; le altre hanno un pulsante che li prepara quando serve.
-function Scheda({ t, apertaSubito, onElenco, onCompara, selezionata }) {
+function Scheda({ t, apertaSubito, onElenco, onCompara, selezionata, senzaElenchi }) {
   const [aperta, setAperta] = useState(apertaSubito);
   const sinonimi = t.sinonimi || [];
   const figli = t.figli || [];
@@ -177,7 +177,7 @@ function Scheda({ t, apertaSubito, onElenco, onCompara, selezionata }) {
       <p className="mt-1 text-sm text-gray-600">
         {t.rango?.toLowerCase()} · {t.famiglia}
       </p>
-      {(elevate.length > 0 || figli.length > 0 || onCompara) && (
+      {((!senzaElenchi && (elevate.length > 0 || figli.length > 0)) || onCompara) && (
         <div className="mt-3 flex flex-wrap gap-2">
           {onCompara && (
             <button
@@ -188,12 +188,12 @@ function Scheda({ t, apertaSubito, onElenco, onCompara, selezionata }) {
               {selezionata ? 'Scelta: scegline un\'altra' : 'Compara'}
             </button>
           )}
-          {elevate.length > 0 && (
+          {!senzaElenchi && elevate.length > 0 && (
             <button type="button" onClick={() => onElenco(t, 'elevate')} className="rounded bg-green-800 px-3 py-1.5 text-sm text-white hover:bg-green-700">
               Ora riconosciute come specie a sé ({elevate.length}) →
             </button>
           )}
-          {figli.length > 0 && (
+          {!senzaElenchi && figli.length > 0 && (
             <button type="button" onClick={() => onElenco(t, 'figli')} className="rounded bg-green-800 px-3 py-1.5 text-sm text-white hover:bg-green-700">
               Sottospecie e varietà ({figli.length}) →
             </button>
@@ -278,6 +278,11 @@ function Elenco({ genere, padre, onElenco, onCompara, selezione }) {
           Preparo le schede ({fatte}/{voci.length})…
         </p>
       )}
+      <p className="mt-6 text-xs font-semibold uppercase tracking-wide text-gray-500">Specie cercata (per confrontarla)</p>
+      <Scheda key={'padre-' + padre.colKey} t={padre} apertaSubito onElenco={onElenco} onCompara={onCompara} selezionata={selezione?.colKey === padre.colKey} senzaElenchi />
+      <p className="mt-8 text-xs font-semibold uppercase tracking-wide text-gray-500">
+        {genere === 'elevate' ? 'Ora riconosciute come specie a sé' : 'Sottospecie e varietà ancora riconosciute'}
+      </p>
       {schede.map(({ t, chiave }, indice) => (
         <Scheda key={chiave} t={t} apertaSubito={indice < SCHEDE_SUBITO || t.caratteriPronti > 0} onElenco={onElenco} onCompara={onCompara} selezionata={selezione?.colKey === t.colKey} />
       ))}

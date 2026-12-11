@@ -29,7 +29,7 @@ export async function GET(richiesta) {
   const elenca = async () => {
     const { data, error } = await supabaseServer
       .from('fonti_testi')
-      .select('id, fonte, doc_id, titolo, url, lingua, stato, motivo_scarto, punteggio, preso_il, testo')
+      .select('id, fonte, doc_id, titolo, url, lingua, licenza, stato, motivo_scarto, punteggio, preso_il, testo')
       .eq('taxon_id', taxon.id)
       .eq('fonte', 'PLAZI')
       .order('punteggio', { ascending: false });
@@ -52,7 +52,7 @@ export async function GET(richiesta) {
   }
 
   const righe = esito.documenti.map((d) => {
-    const v = valutaTestoBotanico(d.testo);
+    const v = valutaTestoBotanico(d.corpo);
     return {
       taxon_id: taxon.id,
       fonte: 'PLAZI',
@@ -60,8 +60,8 @@ export async function GET(richiesta) {
       url: d.url,
       titolo: [d.titolo, d.autori, d.anno].filter(Boolean).join(' · '),
       lingua: d.lingua || null,
-      testo: d.testo,
-      licenza: 'da verificare (Plazi TreatmentBank)',
+      testo: v.valido ? d.testo : null,
+      licenza: d.licenza || 'da verificare (Plazi TreatmentBank)',
       stato: v.valido ? 'approvato' : 'scartato',
       motivo_scarto: v.motivo,
       punteggio: v.punteggio,
@@ -103,7 +103,8 @@ function riassumi(righe) {
     stato: r.stato,
     motivo_scarto: r.motivo_scarto,
     punteggio: r.punteggio,
+    licenza: r.licenza,
     lunghezza_testo: r.testo ? r.testo.length : 0,
-    inizio_testo: r.testo ? r.testo.slice(0, 700) : null,
+    inizio_testo: r.testo ? r.testo.slice(0, 300) : null,
   }));
 }

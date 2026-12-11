@@ -1,11 +1,34 @@
-// /api/cerca?q=Potentilla pusilla
-// Chiede a COL XR il taxon accettato e lo salva nella tabella "taxa".
-// Per vedere la risposta cruda di GBIF (utile per controllare i campi): /api/cerca?q=...&grezzo=1
+// /api/cerca?q=Potentilla glandulosa
+// Chiede a COL XR il taxon accettato (o TUTTI i taxa accettati, se il nome ha più candidati), con i loro sinonimi, e li salva in "taxa".
+// Risposta: { taxa: [ {...taxon, sinonimi:[...], daCandidati:[...], caratteriPronti:N}, ... ] }
+//   &grezzo=1 risposta cruda di GBIF   &candidati=1 solo l'elenco dei candidati
 import { NextResponse } from 'next/server';
 import { supabaseServer } from '../../../lib/supabase-server';
-import { chiediGBIFGrezzo, taxonAccettato, candidatiPerNome } from '../../../lib/colxr';
+import { chiediGBIFGrezzo, taxonAccettato, candidatiPerNome, completaAutonimo, sinonimiDi } from '../../../lib/colxr';
 
 export const dynamic = 'force-dynamic';
+export const maxDuration = 60;
+
+// esegue le funzioni a gruppetti, per non martellare GBIF
+async function aGruppi(elementi, grandezza, funzione) {
+  const fuori = [];
+  for (let i = 0; i < elementi.length; i += grandezza) {
+    fuori.push(...(await Promise.all(elementi.slice(i, i + grandezza).map(funzione))));
+  }
+  return fuori;
+}
+
+async function risolvi(nome) {
+  const t = taxonAccettato(await chiediGBIFGrezzo(nome));
+  if (!t || !t.colKey) return null;
+  return completaAutonimo(t);
+}
+
+// per un autonimo ("Salvia rosmarinus subsp. rosmarinus") le fonti si cercano con il binomio della specie
+function nomePerFonti(t) {
+  const m = String(t.nomeLatino || '').match(/^(\S+ \S+) (?:subsp\.|var\.|f\.) \S+$/);
+  return m && (!t.autore || t.autoreDellaSpecie) ? m[1] : t.nome;
+}
 
 export async function GET(richiesta) {
   const parametri = new URL(richiesta.url).searchParams;
@@ -20,12 +43,8 @@ export async function GET(richiesta) {
   } catch (e) {
     return NextResponse.json({ errore: 'GBIF non risponde: ' + e.message }, { status: 502 });
   }
+  if (parametri.get('grezzo') === '1') return NextResponse.json(dati);
 
-  if (parametri.get('grezzo') === '1') {
-    return NextResponse.json(dati);
-  }
-
-  // elenco di tutti i taxa con questo nome (omonimi, autori diversi): se fallisce, la ricerca prosegue lo stesso
   let candidati = [];
   let erroreCandidati = null;
   try {
@@ -33,31 +52,84 @@ export async function GET(richiesta) {
   } catch (e) {
     erroreCandidati = e.message;
   }
+  if (parametri.get('candidati') === '1') return NextResponse.json({ cercato: q, candidati, erroreCandidati });
 
-  if (parametri.get('candidati') === '1') {
-    return NextResponse.json({ cercato: q, candidati, erroreCandidati });
+  // ogni candidato -> il suo taxon accettato; candidati diversi che portano allo stesso taxon si fondono. NIENTE limite di numero.
+  const perCodice = new Map();
+  const saltati = [];
+
+  const migliore = taxonAccettato(dati);
+  if (migliore?.colKey) {
+    await completaAutonimo(migliore);
+    perCodice.set(migliore.colKey, { ...migliore, daCandidati: [] });
   }
 
-  const t = taxonAccettato(dati);
-  if (!t || !t.colKey) {
-    return NextResponse.json({ cercato: q, trovato: false, candidati, nota: 'COL XR non ha una corrispondenza esatta.' });
+  // nomi da risolvere (uno per bersaglio diverso)
+  const bersagli = new Map();
+  for (const c of candidati) {
+    const etichetta =
+      (c.nomeCompleto || c.nome) +
+      (c.stato && c.stato !== 'ACCEPTED' ? ' (' + c.stato.toLowerCase().replace(/_/g, ' ') + ')' : '');
+    const nome = c.accettatoNome || c.nomeCompleto || c.nome;
+    if (!bersagli.has(nome)) bersagli.set(nome, []);
+    bersagli.get(nome).push(etichetta);
+  }
+  const risolti = await aGruppi([...bersagli.entries()], 5, async ([nome, etichette]) => {
+    try {
+      return { t: await risolvi(nome), etichette };
+    } catch (e) {
+      return { t: null, etichette };
+    }
+  });
+  for (const { t, etichette } of risolti) {
+    if (!t) {
+      saltati.push(...etichette);
+      continue;
+    }
+    if (!perCodice.has(t.colKey)) perCodice.set(t.colKey, { ...t, daCandidati: [] });
+    perCodice.get(t.colKey).daCandidati.push(...etichette);
   }
 
-  const riga = {
-    col_key: t.colKey,
-    nome_accettato: t.nome,
-    autore: t.autore,
-    rango: t.rango,
-    famiglia: t.famiglia,
-    stato: 'accettato',
-    dati: { nome_completo: t.nomeCompleto, cercato: q, era_sinonimo: t.eraSinonimo },
-    aggiornato_il: new Date().toISOString(),
-  };
-
-  const { error } = await supabaseServer.from('taxa').upsert(riga, { onConflict: 'col_key' });
-  if (error) {
-    return NextResponse.json({ errore: 'Salvataggio fallito: ' + error.message, taxon: t }, { status: 500 });
+  let taxa = [...perCodice.values()];
+  if (!taxa.length) {
+    return NextResponse.json({ cercato: q, trovato: false, taxa: [], candidati, nota: 'COL XR non ha una corrispondenza esatta.' });
   }
 
-  return NextResponse.json({ cercato: q, trovato: true, salvato: true, taxon: t, candidati, erroreCandidati });
+  // sinonimi di ciascun taxon accettato
+  const conSinonimi = await aGruppi(taxa, 5, async (t) => ({ t, s: await sinonimiDi(t) }));
+
+  // quello che c'era già salvato (per non perdere i sinonimi se questa volta GBIF non risponde)
+  const { data: vecchi } = await supabaseServer.from('taxa').select('col_key, dati').in('col_key', taxa.map((t) => t.colKey));
+  const vecchioDati = new Map((vecchi || []).map((r) => [r.col_key, r.dati || {}]));
+
+  const righe = conSinonimi.map(({ t, s }) => {
+    const sinonimi = s.errore && vecchioDati.get(t.colKey)?.sinonimi ? vecchioDati.get(t.colKey).sinonimi : s.sinonimi;
+    t.sinonimi = sinonimi;
+    t.erroreSinonimi = s.errore;
+    return {
+      col_key: t.colKey,
+      nome_accettato: nomePerFonti(t),
+      autore: t.autore,
+      rango: t.rango,
+      famiglia: t.famiglia,
+      stato: 'accettato',
+      dati: { nome_completo: t.nomeCompleto, nome_latino: t.nomeLatino, cercato: q, era_sinonimo: t.eraSinonimo, sinonimi },
+      aggiornato_il: new Date().toISOString(),
+    };
+  });
+
+  const { data: salvati, error } = await supabaseServer.from('taxa').upsert(righe, { onConflict: 'col_key' }).select('id, col_key');
+  if (error) return NextResponse.json({ errore: 'Salvataggio fallito: ' + error.message }, { status: 500 });
+
+  // quali schede hanno già i caratteri nel database (quelle compaiono subito complete)
+  const idPerCodice = new Map((salvati || []).map((r) => [r.col_key, r.id]));
+  const { data: righeCar } = await supabaseServer.from('caratteri').select('taxon_id').in('taxon_id', [...idPerCodice.values()]);
+  const conta = new Map();
+  for (const r of righeCar || []) conta.set(r.taxon_id, (conta.get(r.taxon_id) || 0) + 1);
+  for (const t of taxa) t.caratteriPronti = conta.get(idPerCodice.get(t.colKey)) || 0;
+
+  // prima le schede già pronte, poi le altre (l'ordine di COL XR resta dentro ai due gruppi)
+  taxa = taxa.map((t, i) => ({ t, i })).sort((a, b) => (b.t.caratteriPronti > 0) - (a.t.caratteriPronti > 0) || a.i - b.i).map((x) => x.t);
+
+  return NextResponse.json({ cercato: q, trovato: true, salvato: true, taxa, taxon: taxa[0], saltati, erroreCandidati });
 }

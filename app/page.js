@@ -45,12 +45,15 @@ function Caratteri({ colKey, sinonimiDaCercare = [] }) {
 
         // fonti aggiunte dopo la prima volta (Tela Botanica): se il taxon non le ha ancora cercate si cercano ora (se sono già salvate la risposta è immediata)
         let nuovi = 0;
-        try {
-          const rt = await fetch('/api/fonti?col=' + encodeURIComponent(colKey) + '&fonte=tela');
-          const dt = await rt.json();
-          nuovi += dt.nuoviApprovati || 0;
-        } catch (e) {
-          // Tela Botanica non risponde: la scheda funziona lo stesso
+        for (const fonteExtra of ['tela', 'bhl']) {
+          if (annullato) return;
+          try {
+            const rt = await fetch('/api/fonti?col=' + encodeURIComponent(colKey) + '&fonte=' + fonteExtra);
+            const dt = await rt.json();
+            nuovi += dt.nuoviApprovati || 0;
+          } catch (e) {
+            // la fonte non risponde: la scheda funziona lo stesso
+          }
         }
         if (annullato) return;
 

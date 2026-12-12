@@ -583,6 +583,18 @@ export default function Home() {
               </ul>
             </div>
           )}
+          {(risposta.infoNome.pareri || []).length > 0 && (
+            <div className={risposta.infoNome.auct.length > 0 ? 'mt-4' : ''}>
+              <h3 className="font-semibold">Altri pareri sul nome (la scheda resta quella di COL XR)</h3>
+              <ul className="mt-1 list-disc pl-5">
+                {risposta.infoNome.pareri.map((p) => (
+                  <li key={p.fonte + p.nome}>
+                    {p.fonte} considera <span className="italic">{p.nome}</span> un sinonimo di <span className="italic">{p.accettato}</span>.
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           {(risposta.infoNome.nonAssegnati.length > 0 || risposta.infoNome.auctIrrisolti.length > 0) && (
             <div className={risposta.infoNome.auct.length > 0 ? 'mt-4' : ''}>
               <h3 className="font-semibold">Binomi irrisolti o non accettati (nessuna specie li accetta)</h3>

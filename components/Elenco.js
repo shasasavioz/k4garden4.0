@@ -57,10 +57,14 @@ export default function Elenco({ genere, padre, onElenco, onCompara, selezione }
           Preparo le schede ({fatte}/{voci.length})…
         </p>
       )}
-      <p className="mt-6 text-xs font-semibold uppercase tracking-wide text-gray-500">Specie cercata (per confrontarla)</p>
-      <Scheda key={'padre-' + padre.colKey} t={padre} apertaSubito onElenco={onElenco} onCompara={onCompara} selezionata={selezione?.colKey === padre.colKey} senzaElenchi />
-      <p className="mt-8 text-xs font-semibold uppercase tracking-wide text-gray-500">
-        {genere === 'elevate' ? 'Ora riconosciute come specie a sé' : genere === 'auct' ? 'Specie a cui portano gli usi con auct. in Italia' : 'Sottospecie e varietà ancora riconosciute'}
+           {genere !== 'figli' && (
+        <>
+          <p className="mt-6 text-xs font-semibold uppercase tracking-wide text-gray-500">Specie cercata (per confrontarla)</p>
+          <Scheda key={'padre-' + padre.colKey} t={padre} apertaSubito onElenco={onElenco} onCompara={onCompara} selezionata={selezione?.colKey === padre.colKey} senzaElenchi />
+        </>
+      )}
+      <p className={(genere === 'figli' ? 'mt-6' : 'mt-8') + ' text-xs font-semibold uppercase tracking-wide text-gray-500'}>
+    {genere === 'elevate' ? 'Ora riconosciute come specie a sé' : genere === 'auct' ? 'Specie a cui portano gli usi con auct. in Italia' : 'Sottospecie e varietà ancora riconosciute'}
       </p>
       {schede.map(({ t, chiave }, indice) => (
         <Scheda key={chiave} t={t} apertaSubito={indice < SCHEDE_SUBITO || t.caratteriPronti > 0} onElenco={onElenco} onCompara={onCompara} selezionata={selezione?.colKey === t.colKey} />

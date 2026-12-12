@@ -212,6 +212,20 @@ function Scheda({ t, apertaSubito, onElenco, onCompara, selezionata, senzaElench
         </div>
       )}
       {etichette.length > 0 && <p className="mt-2 text-sm text-amber-800">Nome accettato per: {etichette.join(' · ')}</p>}
+      {t.areale && (t.areale.nativo || t.areale.introdotto) && (
+        <div className="mt-2 text-xs text-gray-700">
+          {t.areale.nativo && (
+            <p>
+              <strong>Areale nativo ({t.areale.fonte}):</strong> {t.areale.nativo}
+            </p>
+          )}
+          {t.areale.introdotto && (
+            <p className="mt-1">
+              <strong>Introdotta in ({t.areale.fonte}):</strong> {t.areale.introdotto}
+            </p>
+          )}
+        </div>
+      )}
       {(t.auctItalia || []).length > 0 && (
         <div className="mt-2 text-xs text-gray-600">
           <p>In altre checklist il nome <span className="italic">{t.auctItalia[0].nome_usato}</span> è riferito (auct.) anche a:</p>

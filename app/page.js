@@ -173,8 +173,7 @@ function Scheda({ t, apertaSubito, onElenco, onCompara, selezionata, senzaElench
   const sinonimi = t.sinonimi || [];
   const figli = t.figli || [];
   const elevate = t.elevate || [];
-  const etichette = (t.daCandidati || []).filter((e) => e !== t.nomeCompleto); // non ripetere il nome della scheda stessa
-  const daCercare = sinonimi.filter((x) => x.cercabile).map((x) => x.nome).slice(0, MASSIMO_SINONIMI_CERCATI);
+  const etichette = (t.daCandidati || []).filter((e) => e.replace(/ \(sinonimo secondo GBIF Backbone\)$/, '') !== t.nomeCompleto); // non ripetere il nome della scheda stessa  const daCercare = sinonimi.filter((x) => x.cercabile).map((x) => x.nome).slice(0, MASSIMO_SINONIMI_CERCATI);
   const etichettaStato = (x) =>
     x.stato === 'MISAPPLIED' ? ' (applicato erroneamente)' : x.stato === 'AMBIGUOUS_SYNONYM' ? ' (ambiguo)' : x.stato === 'PROPARTE_SYNONYM' ? ' (in parte)' : '';
 

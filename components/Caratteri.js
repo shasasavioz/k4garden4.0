@@ -1,0 +1,141 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+
+// Caratteri di un taxon, letti dal database (se mancano, si preparano la prima volta: ci vuole qualche secondo).
+export default function Caratteri({ colKey, sinonimiDaCercare = [] }) {
+  const [stato, setStato] = useState('carico'); // carico | fatto | vuoto | errore
+  const [lista, setLista] = useState([]);
+  const [messaggio, setMessaggio] = useState('');
+  const [curatore, setCuratore] = useState(false);
+  const [avanzamento, setAvanzamento] = useState('');
+
+  useEffect(() => {
+    setCuratore(new URLSearchParams(window.location.search).get('curatore') === '1');
+  }, []);
+
+  useEffect(() => {
+    let annullato = false;
+    async function carica() {
+      setStato('carico');
+      try {
+        let r = await fetch('/api/caratteri?col=' + encodeURIComponent(colKey));
+        let d = await r.json();
+        if (r.status === 409) {
+          // nessun testo salvato: prima si raccolgono le fonti, poi si riprova
+          await fetch('/api/fonti?col=' + encodeURIComponent(colKey));
+          r = await fetch('/api/caratteri?col=' + encodeURIComponent(colKey));
+          d = await r.json();
+        }
+        if (annullato) return;
+        if (r.status === 409) {
+          // nessun testo sotto il nome accettato: si prova ancora sotto i sinonimi
+          setStato('vuoto');
+          setMessaggio('Non ho ancora trovato fonti con una descrizione di questa specie.');
+        } else if (d.errore) {
+          setStato('errore');
+          setMessaggio(d.errore);
+          return;
+        } else {
+          setLista(d.caratteri || []);
+          setStato((d.caratteri || []).length ? 'fatto' : 'vuoto');
+          if (!(d.caratteri || []).length) setMessaggio('Nessun carattere verificato per ora.');
+        }
+
+        // fonti aggiunte dopo la prima volta (Tela Botanica): se il taxon non le ha ancora cercate si cercano ora (se sono già salvate la risposta è immediata)
+        let nuovi = 0;
+        for (const fonteExtra of ['tela', 'bhl']) {
+          if (annullato) return;
+          try {
+            const rt = await fetch('/api/fonti?col=' + encodeURIComponent(colKey) + '&fonte=' + fonteExtra);
+            const dt = await rt.json();
+            nuovi += dt.nuoviApprovati || 0;
+          } catch (e) {
+            // la fonte non risponde: la scheda funziona lo stesso
+          }
+        }
+        if (annullato) return;
+
+        // poi si cerca anche sotto i sinonimi (secondo COL XR): i testi finiscono nella scheda del nome accettato
+        for (let i = 0; i < sinonimiDaCercare.length; i++) {
+          if (annullato) return;
+          setAvanzamento('Cerco anche sotto i sinonimi (' + (i + 1) + '/' + sinonimiDaCercare.length + ')…');
+          try {
+            const rs = await fetch('/api/fonti?col=' + encodeURIComponent(colKey) + '&sinonimo=' + encodeURIComponent(sinonimiDaCercare[i]));
+            const ds = await rs.json();
+            nuovi += ds.nuoviApprovati || 0;
+          } catch (e) {
+            // un sinonimo che non risponde non blocca la scheda
+          }
+        }
+        if (annullato) return;
+        if (nuovi > 0) {
+          setAvanzamento('Aggiorno i caratteri con i nuovi testi…');
+          try {
+            const r2 = await fetch('/api/caratteri?col=' + encodeURIComponent(colKey) + '&rifai=1');
+            const d2 = await r2.json();
+            if (!annullato && (d2.caratteri || []).length) {
+              setLista(d2.caratteri);
+              setStato('fatto');
+            }
+          } catch (e) {
+            // restano i caratteri di prima
+          }
+        }
+        if (!annullato) setAvanzamento('');
+      } catch (e) {
+        if (!annullato) {
+          setStato('errore');
+          setMessaggio('Non riesco a leggere i caratteri.');
+        }
+      }
+    }
+    carica();
+    return () => {
+      annullato = true;
+    };
+  }, [colKey]);
+
+  if (stato === 'carico') return <p className="mt-4 text-sm text-gray-500">Preparo i caratteri… (la prima volta ci vuole qualche secondo)</p>;
+  if (stato !== 'fatto')
+    return (
+      <div className="mt-4 text-sm text-gray-600">
+        <p>{messaggio}</p>
+        {avanzamento && <p className="mt-1 text-gray-500">{avanzamento}</p>}
+      </div>
+    );
+
+  return (
+    <>
+    {avanzamento && <p className="mt-4 text-sm text-gray-500">{avanzamento}</p>}
+    <ul className="mt-4 grid gap-3 sm:grid-cols-2">
+      {lista.map((c, i) => (
+        <li key={i} className="flex gap-3 rounded border border-gray-200 bg-white p-3">
+          {c.svg ? (
+            <div className="flex shrink-0 gap-1">
+              <div className="h-16 w-16 shrink-0 rounded border border-gray-200 bg-white" dangerouslySetInnerHTML={{ __html: c.svg }} />
+              {c.svg2 && <div className="h-16 w-16 shrink-0 rounded border border-gray-200 bg-white" dangerouslySetInnerHTML={{ __html: c.svg2 }} />}
+            </div>
+          ) : (
+            <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded border border-dashed border-gray-300 text-[10px] text-gray-400">
+              {c.chiave ? 'da disegnare' : ''}
+            </div>
+          )}
+          <div className="text-sm">
+            <div className="text-xs uppercase tracking-wide text-gray-500">{c.organo}</div>
+            <div>{c.dettaglio}</div>
+            <div className="mt-1 text-xs text-gray-500">
+              «{c.citazione}» — {c.fonte || c.fonti_testi?.titolo}
+            </div>
+            {curatore && (
+              <div className="mt-1 break-all text-[10px] text-blue-700">
+                {c.chiave ? 'chiave: ' + c.chiave : 'nessun disegno: ' + c.perche}
+              </div>
+            )}
+          </div>
+        </li>
+      ))}
+    </ul>
+    </>
+  );
+}

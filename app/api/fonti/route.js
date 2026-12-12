@@ -9,6 +9,7 @@ import { supabaseServer } from '../../../lib/supabase-server';
 import { cercaPlazi, valutaTestoBotanico } from '../../../lib/plazi';
 import { cercaWfo } from '../../../lib/wfo';
 import { cercaTela } from '../../../lib/tela';
+import { cercaBhl } from '../../../lib/bhl';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -18,6 +19,8 @@ const FONTI = [
   { nome: 'PLAZI', chiave: 'plazi', cerca: (nome) => cercaPlazi(nome) },
   { nome: 'WFO', chiave: 'wfo', cerca: (nome, autore) => cercaWfo(nome, autore) },
   { nome: 'TELA', chiave: 'tela', cerca: (nome, autore, rango) => cercaTela(nome, rango) }, // Description de Coste (pubblico dominio, in francese)
+  // BHL: flore antiche fino al 1929. Cerca da solo anche sotto alcuni sinonimi; per questo parte solo se richiesta (&fonte=bhl), non nelle ricerche normali
+  { nome: 'BHL', chiave: 'bhl', soloEsplicita: true, cerca: (nome, autore, rango, sinonimi) => cercaBhl(nome, rango, sinonimi) },
 ];
 
 export async function GET(richiesta) {
@@ -59,6 +62,7 @@ export async function GET(richiesta) {
   let nuoviApprovati = 0;
   for (const fonte of FONTI) {
     if (soloFonte && soloFonte !== fonte.chiave) continue;
+    if (fonte.soloEsplicita && soloFonte !== fonte.chiave) continue;
 
     if (!rifai) {
       const { data, error } = await elenca(fonte.nome);
@@ -71,7 +75,7 @@ export async function GET(richiesta) {
 
     let esito;
     try {
-      esito = await fonte.cerca(taxon.nome_accettato, taxon.autore, taxon.rango);
+      esito = await fonte.cerca(taxon.nome_accettato, taxon.autore, taxon.rango, taxon.dati?.sinonimi || []);
     } catch (e) {
       resoconto.push({ fonte: fonte.nome, errore: 'non risponde: ' + e.message });
       continue;
@@ -155,6 +159,7 @@ async function cercaSottoSinonimo(taxon, nome, rifai, soloFonte) {
   let nuoviApprovati = 0;
   for (const fonte of FONTI) {
     if (soloFonte && soloFonte !== fonte.chiave) continue;
+    if (fonte.soloEsplicita && soloFonte !== fonte.chiave) continue;
     const segnaposto = '__sin__:' + sin.nome;
 
     if (!rifai) {

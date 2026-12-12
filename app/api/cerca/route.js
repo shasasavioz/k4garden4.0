@@ -156,8 +156,13 @@ export async function GET(richiesta) {
   let infoNome = null;
   if (gq) {
     const auct = unisciAuct(...[gq, dq].filter((x) => x && !x.errore).map((x) => x.segnalazioni));
-    infoNome = { nome: nomeQ, auct, auctIrrisolti: gq.irrisolti || [], nonAssegnati: gq.nonAssegnati || [] };
-    if (!auct.length && !infoNome.auctIrrisolti.length && !infoNome.nonAssegnati.length) infoNome = null;
+    // dissenso dei pilastri: una scheda di COL XR ha proprio questo nome (e questo autore) come accettato, ma WFO / POWO lo trattano da sinonimo
+    const core = (a) => String(a || '').toLowerCase().replace(/\(.*?\)/g, '').replace(/[^a-zà-ÿ]/g, '');
+    const pareri = (gq.pareri || []).filter(
+      (p) => p.stato === 'SYNONYM' && [...perCodice.values()].some((c) => String(c.nome || '').toLowerCase() === nomeQ.toLowerCase() && core(c.autore) === core(p.autore))
+    );
+    infoNome = { nome: nomeQ, auct, auctIrrisolti: gq.irrisolti || [], nonAssegnati: gq.nonAssegnati || [], pareri };
+    if (!auct.length && !infoNome.auctIrrisolti.length && !infoNome.nonAssegnati.length && !pareri.length) infoNome = null;
   }
 
   if (!taxa.length) {

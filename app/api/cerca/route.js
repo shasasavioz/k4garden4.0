@@ -176,7 +176,7 @@ export async function GET(richiesta) {
       sinonimiDi(t),
       specieElevate(t),
       process.env.DRYADES_ATTIVO === '1' && binomio.includes(' ') ? auctPerNome(binomio) : Promise.resolve(null),
-      binomio.includes(' ') ? auctDaGBIF(binomio) : Promise.resolve(null),
+      binomio.includes(' ') ? auctDaGBIF(binomio, t.rango === 'SPECIES' ? t.autore || '' : null) : Promise.resolve(null),
     ]);
     return { t, s, e, d, g };
   });
@@ -193,6 +193,7 @@ export async function GET(richiesta) {
     // auct. segnalate: dalle checklist che GBIF raccoglie e da Dryades; se nessuna ha risposto resta quanto era già salvato
     const risposte = [d, g].filter((x) => x && !x.errore);
     t.auctItalia = risposte.length ? unisciAuct(...risposte.map((x) => x.segnalazioni)) : vecchioDati.get(t.colKey)?.auct_italia || [];
+    t.areale = g && !g.errore && g.areale ? g.areale : vecchioDati.get(t.colKey)?.areale || null;
     t.auctIrrisolti = g && !g.errore ? g.irrisolti : vecchioDati.get(t.colKey)?.auct_irrisolti || [];
     t.erroreElevate = e.errore;
     t.erroreSinonimi = s.errore;
@@ -203,7 +204,7 @@ export async function GET(richiesta) {
       rango: t.rango,
       famiglia: t.famiglia,
       stato: 'accettato',
-      dati: { nome_completo: t.nomeCompleto, nome_latino: t.nomeLatino, cercato: q, era_sinonimo: t.eraSinonimo, sinonimi, figli: t.figli, elevate: t.elevate, auct_italia: t.auctItalia, auct_irrisolti: t.auctIrrisolti },
+      dati: { nome_completo: t.nomeCompleto, nome_latino: t.nomeLatino, cercato: q, era_sinonimo: t.eraSinonimo, sinonimi, figli: t.figli, elevate: t.elevate, auct_italia: t.auctItalia, auct_irrisolti: t.auctIrrisolti, areale: t.areale },
       aggiornato_il: new Date().toISOString(),
     };
   });

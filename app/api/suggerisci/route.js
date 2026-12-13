@@ -28,7 +28,9 @@ async function chiedi(q, conChecklist) {
 }
 
 export async function GET(richiesta) {
-  const q = (new URL(richiesta.url).searchParams.get('q') || '').trim();
+  const parametri = new URL(richiesta.url).searchParams;
+  const q = (parametri.get('q') || '').trim();
+  const conAutori = parametri.get('autori') === '1'; // per Compara: due omonimi con autori diversi restano distinti
   if (q.length < 3 || q.length > 80) return NextResponse.json([]);
 
   let righe = [];
@@ -43,9 +45,11 @@ export async function GET(richiesta) {
   const fuori = [];
   for (const r of righe) {
     const nome = nomePulito(r);
-    if (!nome || visti.has(nome.toLowerCase())) continue;
-    visti.add(nome.toLowerCase());
-    fuori.push({ nome, famiglia: r.family || '', rango: r.rank || '', stato: r.status || r.taxonomicStatus || '' });
+    const autore = conAutori ? String(r.authorship || '').trim() : '';
+    const chiave = (nome || '').toLowerCase() + '|' + autore.toLowerCase();
+    if (!nome || visti.has(chiave)) continue;
+    visti.add(chiave);
+    fuori.push({ nome, ...(conAutori ? { autore } : {}), famiglia: r.family || '', rango: r.rank || '', stato: r.status || r.taxonomicStatus || '' });
     if (fuori.length >= 10) break;
   }
   return NextResponse.json(fuori);

@@ -23,6 +23,18 @@ const FONTI = [
   { nome: 'BHL', chiave: 'bhl', soloEsplicita: true, cerca: (nome, autore, rango, sinonimi) => cercaBhl(nome, rango, sinonimi) },
 ];
 
+// Il segnaposto "nessun testo trovato" ricorda che la ricerca e' stata fatta, ma non vale per sempre: scade dopo 14 giorni
+// e quando cambia VERSIONE_RICERCA (si cambia ogni volta che una correzione puo' far trovare testi prima introvabili).
+const VERSIONE_RICERCA = 'v2';
+const GIORNI_SEGNAPOSTO = 14;
+const MOTIVO_NESSUNO = 'nessun_testo_' + VERSIONE_RICERCA;
+function segnapostoScaduto(r) {
+  if (r.doc_id !== '__nessuno__') return false;
+  if (r.motivo_scarto !== MOTIVO_NESSUNO) return true;
+  const ms = Date.parse(r.preso_il || '') || 0;
+  return Date.now() - ms > GIORNI_SEGNAPOSTO * 86400000;
+}
+
 export async function GET(richiesta) {
   const parametri = new URL(richiesta.url).searchParams;
   const col = (parametri.get('col') || '').trim();
@@ -67,7 +79,7 @@ export async function GET(richiesta) {
     if (!rifai) {
       const { data, error } = await elenca(fonte.nome);
       if (error) return NextResponse.json({ errore: error.message }, { status: 500 });
-      if (data.length > 0) {
+      if (data.some((r) => !segnapostoScaduto(r))) {
         resoconto.push({ fonte: fonte.nome, dallaCache: true, testi: riassumi(data) });
         continue;
       }
@@ -112,7 +124,7 @@ export async function GET(richiesta) {
         doc_id: '__nessuno__',
         titolo: 'Nessun testo trovato',
         stato: 'scartato',
-        motivo_scarto: 'nessun_testo',
+        motivo_scarto: MOTIVO_NESSUNO,
         punteggio: 0,
         preso_il: new Date().toISOString(),
       });

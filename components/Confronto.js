@@ -53,7 +53,7 @@ async function caricaCaratteri(t, avanza = () => {}, consegna = () => {}) {
       await passo('/api/fonti?col=' + col, 'Cerco le fonti di ' + nome + '…');
       await preparaCaratteri();
       let nuovi = 0;
-      for (const fonte of ['powo', 'tela', 'bhl']) nuovi += await passo('/api/fonti?col=' + col + '&fonte=' + fonte, 'Cerco altre fonti di ' + nome + ' (' + fonte + ')…');
+      for (const fonte of ['tela', 'bhl']) nuovi += await passo('/api/fonti?col=' + col + '&fonte=' + fonte, 'Cerco altre fonti di ' + nome + ' (' + fonte + ')…');
       const sinonimi = (t.sinonimi || []).filter((x) => x.cercabile).map((x) => x.nome).slice(0, MASSIMO_SINONIMI_COMPARA);
       for (let k = 0; k < sinonimi.length; k++) {
         nuovi += await passo('/api/fonti?col=' + col + '&sinonimo=' + encodeURIComponent(sinonimi[k]), 'Cerco ' + nome + ' sotto i sinonimi (' + (k + 1) + '/' + sinonimi.length + ')…');

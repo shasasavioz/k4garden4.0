@@ -86,8 +86,8 @@ async function main() {
     const col = encodeURIComponent(t.col_key);
     let nuovi = 0;
     let errori = 0;
-    // solo fonti NUOVE: per ora Tela Botanica (altre in arrivo). Plazi, WFO e BHL le cerca gia' l'app quando si apre la scheda.
-    for (const percorso of ['/api/fonti?col=' + col + '&fonte=tela']) {
+    // fonti nuove: Tela Botanica (altre in arrivo) e BHL (che l'app rilegge dalla memoria, e la rifa solo quando il segnaposto e' scaduto: 14 giorni o nuova versione della ricerca). Plazi e WFO si fanno all'apertura della scheda. Plazi, WFO e BHL le cerca gia' l'app quando si apre la scheda.
+    for (const percorso of ['/api/fonti?col=' + col + '&fonte=tela', '/api/fonti?col=' + col + '&fonte=bhl']) {
       const r = await chiama(percorso);
       if (!r.ok || !r.json) { errori++; console.log('  ' + t.nome_accettato + ' ' + percorso + ': nessuna risposta utile (' + (r.stato || r.errore) + ')'); }
       else {

@@ -28,7 +28,7 @@ const FONTI = [
 
 // Il segnaposto "nessun testo trovato" ricorda che la ricerca e' stata fatta, ma non vale per sempre: scade dopo un tempo diverso per ogni fonte
 // e quando cambia VERSIONE_RICERCA (si cambia ogni volta che una correzione puo' far trovare testi prima introvabili).
-const VERSIONE_RICERCA = 'v4'; // v4: BHL legge piu' pagine per volume (le chiavi a ritroso nascono gia' in v4)
+const VERSIONE_RICERCA = 'v5'; // v4: BHL legge piu' pagine per volume (v5: chiavi senza limite d'anno, nome in qualunque punto della riga; BHL senza limite del 1929)
 // quanto vale il segnaposto «nessun testo» per fonte: BHL e Plazi cambiano poco (si ricontrolla solo quando cambia la versione della ricerca o ogni 6 mesi);
 // WFO e Tela possono aggiungere pagine, e Tela era in manutenzione
 const GIORNI_SEGNAPOSTO = { 'BHL-CHIAVE': 180, BHL: 180, PLAZI: 90, WFO: 30, TELA: 7 };

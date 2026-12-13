@@ -10,6 +10,7 @@ import { cercaPlazi, valutaTestoBotanico } from '../../../lib/plazi';
 import { cercaWfo } from '../../../lib/wfo';
 import { cercaTela } from '../../../lib/tela';
 import { cercaBhl } from '../../../lib/bhl';
+import { cercaPowo } from '../../../lib/powo';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -18,6 +19,8 @@ export const maxDuration = 60;
 const FONTI = [
   { nome: 'PLAZI', chiave: 'plazi', cerca: (nome) => cercaPlazi(nome) },
   { nome: 'WFO', chiave: 'wfo', cerca: (nome, autore) => cercaWfo(nome, autore) },
+  // POWO (Kew): flore dell'Africa tropicale e altre; interfaccia dati veloce, ma parte solo se richiesta (&fonte=powo) come BHL
+  { nome: 'POWO', chiave: 'powo', soloEsplicita: true, cerca: (nome, autore) => cercaPowo(nome, autore) },
   { nome: 'TELA', chiave: 'tela', cerca: (nome, autore, rango) => cercaTela(nome, rango) }, // Description de Coste (pubblico dominio, in francese)
   // BHL: flore antiche fino al 1929. Cerca da solo anche sotto alcuni sinonimi; per questo parte solo se richiesta (&fonte=bhl), non nelle ricerche normali
   { nome: 'BHL', chiave: 'bhl', soloEsplicita: true, cerca: (nome, autore, rango, sinonimi) => cercaBhl(nome, rango, sinonimi) },

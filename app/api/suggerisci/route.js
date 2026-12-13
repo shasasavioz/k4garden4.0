@@ -17,6 +17,22 @@ function nomePulito(r) {
   return canonico;
 }
 
+// species/suggest di GBIF di solito NON ha il campo "authorship": l'autore si ricava da scientificName togliendo il nome canonico
+function autoreDi(r) {
+  if (r.authorship) return String(r.authorship).trim();
+  const canonico = String(r.canonicalName || '').trim();
+  const completo = String(r.scientificName || '').trim();
+  if (!canonico || !completo) return '';
+  if (completo.startsWith(canonico)) return completo.slice(canonico.length).trim();
+  // "Salvia rosmarinus subsp. rosmarinus L." o ordine diverso: si tolgono le parole del nome e i marcatori di rango
+  const nome = new Set(canonico.toLowerCase().split(' '));
+  const marcatori = new Set(['subsp.', 'ssp.', 'var.', 'f.', 'forma', 'subspecies']);
+  const parole = completo.split(' ');
+  let i = 0;
+  while (i < parole.length && (nome.has(parole[i].toLowerCase()) || marcatori.has(parole[i].toLowerCase()))) i++;
+  return parole.slice(i).join(' ').trim();
+}
+
 async function chiedi(q, conChecklist) {
   const indirizzo =
     'https://api.gbif.org/v1/species/suggest?q=' + encodeURIComponent(q) +
@@ -45,7 +61,7 @@ export async function GET(richiesta) {
   const fuori = [];
   for (const r of righe) {
     const nome = nomePulito(r);
-    const autore = conAutori ? String(r.authorship || '').trim() : '';
+    const autore = conAutori ? autoreDi(r) : '';
     const chiave = (nome || '').toLowerCase() + '|' + autore.toLowerCase();
     if (!nome || visti.has(chiave)) continue;
     visti.add(chiave);

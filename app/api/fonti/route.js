@@ -10,6 +10,7 @@ import { cercaPlazi, valutaTestoBotanico } from '../../../lib/plazi';
 import { cercaWfo } from '../../../lib/wfo';
 import { cercaTela } from '../../../lib/tela';
 import { cercaBhl } from '../../../lib/bhl';
+import { cercaChiaviBhl } from '../../../lib/bhlChiavi';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -18,6 +19,8 @@ export const maxDuration = 60;
 const FONTI = [
   { nome: 'PLAZI', chiave: 'plazi', cerca: (nome) => cercaPlazi(nome) },
   { nome: 'WFO', chiave: 'wfo', cerca: (nome, autore) => cercaWfo(nome, autore) },
+  // chiavi dicotomiche di BHL lette a ritroso: usa l'AI (costo), quindi solo se richiesta (&fonte=chiavi): lo fa il lavoro notturno
+  { nome: 'BHL-CHIAVE', chiave: 'chiavi', soloEsplicita: true, cerca: (nome, autore, rango, sinonimi) => cercaChiaviBhl(nome, rango, sinonimi) },
   { nome: 'TELA', chiave: 'tela', cerca: (nome, autore, rango) => cercaTela(nome, rango) }, // Description de Coste (pubblico dominio, in francese)
   // BHL: flore antiche fino al 1929. Cerca da solo anche sotto alcuni sinonimi; per questo parte solo se richiesta (&fonte=bhl), non nelle ricerche normali
   { nome: 'BHL', chiave: 'bhl', soloEsplicita: true, cerca: (nome, autore, rango, sinonimi) => cercaBhl(nome, rango, sinonimi) },
@@ -25,10 +28,10 @@ const FONTI = [
 
 // Il segnaposto "nessun testo trovato" ricorda che la ricerca e' stata fatta, ma non vale per sempre: scade dopo un tempo diverso per ogni fonte
 // e quando cambia VERSIONE_RICERCA (si cambia ogni volta che una correzione puo' far trovare testi prima introvabili).
-const VERSIONE_RICERCA = 'v4'; // v4: BHL legge piu' pagine per volume
+const VERSIONE_RICERCA = 'v4'; // v4: BHL legge piu' pagine per volume (le chiavi a ritroso nascono gia' in v4)
 // quanto vale il segnaposto «nessun testo» per fonte: BHL e Plazi cambiano poco (si ricontrolla solo quando cambia la versione della ricerca o ogni 6 mesi);
 // WFO e Tela possono aggiungere pagine, e Tela era in manutenzione
-const GIORNI_SEGNAPOSTO = { BHL: 180, PLAZI: 90, WFO: 30, TELA: 7 };
+const GIORNI_SEGNAPOSTO = { 'BHL-CHIAVE': 180, BHL: 180, PLAZI: 90, WFO: 30, TELA: 7 };
 const MOTIVO_NESSUNO = 'nessun_testo_' + VERSIONE_RICERCA;
 function segnapostoScaduto(r) {
   if (r.doc_id !== '__nessuno__') return false;

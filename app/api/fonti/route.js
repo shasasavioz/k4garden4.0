@@ -23,7 +23,21 @@ const FONTI = [
   { nome: 'BHL-CHIAVE', chiave: 'chiavi', soloEsplicita: true, cerca: (nome, autore, rango, sinonimi) => cercaChiaviBhl(nome, rango, sinonimi) },
   { nome: 'TELA', chiave: 'tela', cerca: (nome, autore, rango) => cercaTela(nome, rango) }, // Description de Coste (pubblico dominio, in francese)
   // BHL: flore antiche fino al 1929. Cerca da solo anche sotto alcuni sinonimi; per questo parte solo se richiesta (&fonte=bhl), non nelle ricerche normali
-  { nome: 'BHL', chiave: 'bhl', soloEsplicita: true, cerca: (nome, autore, rango, sinonimi) => cercaBhl(nome, rango, sinonimi) },
+  { nome: 'BHL', chiave: 'bhl', soloEsplicita: true, cerca: async (nome, autore, rango, sinonimi) => {
+      const t0 = Date.now();
+      const esito = await cercaBhl(nome, rango, sinonimi);
+      // se l'indice dei nomi non ha dato nulla, si leggono le pagine delle flore cercando le voci numerate con il nome abbreviato (senza AI, tempo corto)
+      if (esito.riuscita && !(esito.documenti || []).length && Date.now() - t0 < 20000) {
+        try {
+          const v = await cercaChiaviBhl(nome, rango, sinonimi, { senzaAI: true, tempoMax: 14000, maxPagine: 70 });
+          esito.documenti = v.documenti;
+          esito.log = [...(esito.log || []), ...(v.log || []).map((x) => 'voci: ' + x)];
+        } catch (e) {
+          esito.log = [...(esito.log || []), 'voci: ' + e.message];
+        }
+      }
+      return esito;
+    } },
 ];
 
 // Il segnaposto "nessun testo trovato" ricorda che la ricerca e' stata fatta, ma non vale per sempre: scade dopo un tempo diverso per ogni fonte

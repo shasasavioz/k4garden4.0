@@ -1,0 +1,105 @@
+// scripts/raccogli-testi.js
+// Lavoro notturno: per le schede con meno di 3 caratteri ripete la ricerca dei TESTI (Plazi, WFO, Tela Botanica, BHL) per le fonti che non hanno ancora un esito valido (segnaposto scaduti)
+// chiamando l'app stessa (/api/fonti). I testi finiscono in "fonti_testi". NON crea caratteri: li crea Gemini la prima volta che qualcuno apre la scheda.
+// Variabili (in GitHub: Settings > Secrets and variables > Actions): NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, APP_BASE_URL
+// Facoltative: TARGET_TAXA (codici COL o nomi separati da virgola), MAX_TAXA (default 40)
+const { createClient } = require('@supabase/supabase-js');
+
+const URL_SB = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const CHIAVE_SB = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const APP = String(process.env.APP_BASE_URL || '').replace(/\/+$/, '');
+const TARGET = String(process.env.TARGET_TAXA || '').split(',').map((s) => s.trim()).filter(Boolean);
+const MAX_TAXA = Number(process.env.MAX_TAXA) > 0 ? Number(process.env.MAX_TAXA) : 40;
+const MINIMO_CARATTERI = 3;
+const INIZIO = Date.now();
+const LIMITE_MS = 40 * 60 * 1000; // il lavoro in GitHub ha 45 minuti: ci fermiamo prima
+
+if (!URL_SB || !CHIAVE_SB || !APP) {
+  console.error('Mancano variabili: servono NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY e APP_BASE_URL (solo i NOMI sono qui, i valori stanno nei Secrets di GitHub).');
+  process.exit(1);
+}
+const sb = createClient(URL_SB, CHIAVE_SB, { auth: { persistSession: false } });
+const pausa = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function tutteLeRighe(tabella, colonne, filtro) {
+  const fuori = [];
+  for (let da = 0; ; da += 1000) {
+    let q = sb.from(tabella).select(colonne).range(da, da + 999);
+    if (filtro) q = filtro(q);
+    const { data, error } = await q;
+    if (error) throw new Error(tabella + ': ' + error.message);
+    fuori.push(...data);
+    if (data.length < 1000) break;
+  }
+  return fuori;
+}
+
+async function chiama(percorso) {
+  const c = new AbortController();
+  const t = setTimeout(() => c.abort(), 90000);
+  try {
+    const r = await fetch(APP + percorso, { signal: c.signal, cache: 'no-store' });
+    const testo = await r.text();
+    let json = null;
+    try { json = JSON.parse(testo); } catch (e) { /* risposta non JSON */ }
+    return { ok: r.ok, stato: r.status, json };
+  } catch (e) {
+    return { ok: false, stato: 0, json: null, errore: e.message };
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+async function scegliTaxa() {
+  const taxa = await tutteLeRighe('taxa', 'id, col_key, nome_accettato, rango');
+  const conTarget = TARGET.length > 0;
+  let scelti = taxa.filter((t) => ['SPECIES', 'SUBSPECIES', 'VARIETY'].includes(String(t.rango || '').toUpperCase()));
+  if (conTarget) {
+    const voglio = new Set(TARGET.map((x) => x.toLowerCase()));
+    return taxa.filter((t) => voglio.has(String(t.col_key).toLowerCase()) || voglio.has(String(t.nome_accettato).toLowerCase()));
+  }
+  const caratteri = await tutteLeRighe('caratteri', 'taxon_id', (q) => q.eq('esteso', false));
+  const quanti = new Map();
+  for (const c of caratteri) quanti.set(c.taxon_id, (quanti.get(c.taxon_id) || 0) + 1);
+  scelti = scelti.filter((t) => (quanti.get(t.id) || 0) < MINIMO_CARATTERI);
+
+  // le piu' trascurate per prime: l'app stessa (/api/fonti) ricerca solo le fonti con segnaposto scaduto (14 giorni o versione vecchia), le altre le legge dalla memoria
+  const righe = await tutteLeRighe('fonti_testi', 'taxon_id, preso_il');
+  const ultimo = new Map();
+  for (const r of righe) {
+    const ms = Date.parse(r.preso_il || '') || 0;
+    if (ms > (ultimo.get(r.taxon_id) || 0)) ultimo.set(r.taxon_id, ms);
+  }
+  scelti.sort((a, b) => (ultimo.get(a.id) || 0) - (ultimo.get(b.id) || 0));
+  return scelti;
+}
+
+async function main() {
+  const coda = await scegliTaxa();
+  const lavoro = coda.slice(0, MAX_TAXA);
+  console.log('Schede da completare: ' + coda.length + '; ne elaboro ' + lavoro.length + '.');
+  const rapporto = { fatti: 0, nuoviTesti: 0, errori: 0 };
+  for (const t of lavoro) {
+    if (Date.now() - INIZIO > LIMITE_MS) { console.log('Tempo quasi finito: mi fermo, riprendo domani.'); break; }
+    const col = encodeURIComponent(t.col_key);
+    let nuovi = 0;
+    let errori = 0;
+    // 1) fonti normali (Plazi, WFO, Tela); 2) Tela da sola se serve; 3) BHL
+    for (const percorso of ['/api/fonti?col=' + col, '/api/fonti?col=' + col + '&fonte=tela', '/api/fonti?col=' + col + '&fonte=bhl']) {
+      const r = await chiama(percorso);
+      if (!r.ok || !r.json) { errori++; console.log('  ' + t.nome_accettato + ' ' + percorso + ': nessuna risposta utile (' + (r.stato || r.errore) + ')'); }
+      else {
+        nuovi += Number(r.json.nuoviApprovati) || 0;
+        for (const f of r.json.fonti || []) if (f.errore) errori++;
+      }
+      await pausa(1500);
+    }
+    rapporto.fatti++;
+    rapporto.nuoviTesti += nuovi;
+    if (errori) rapporto.errori++;
+    console.log(t.nome_accettato + ' (' + t.col_key + '): nuovi testi approvati ' + nuovi + (errori ? ', con ' + errori + ' avvisi' : ''));
+  }
+  console.log('Fine. Schede elaborate: ' + rapporto.fatti + ', nuovi testi approvati: ' + rapporto.nuoviTesti + ', schede con avvisi: ' + rapporto.errori + '.');
+}
+
+main().catch((e) => { console.error('Errore: ' + e.message); process.exit(1); });

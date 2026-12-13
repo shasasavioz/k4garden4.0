@@ -92,7 +92,13 @@ async function main() {
       if (!r.ok || !r.json) { errori++; console.log('  ' + t.nome_accettato + ' ' + percorso + ': nessuna risposta utile (' + (r.stato || r.errore) + ')'); }
       else {
         nuovi += Number(r.json.nuoviApprovati) || 0;
-        for (const f of r.json.fonti || []) if (f.errore) errori++;
+        for (const f of r.json.fonti || []) {
+          if (f.errore) errori++;
+          // dettaglio per capire cosa e' successo: esito di ogni fonte
+          const stato = f.errore ? 'AVVISO: ' + f.errore : f.dallaCache ? 'gia\' in memoria' : 'cercata ora';
+          const testi = (f.testi || []).filter((t) => t.doc_id !== '__nessuno__');
+          console.log('    ' + f.fonte + ': ' + stato + (testi.length ? ' (' + testi.length + ' testi: ' + testi.map((t) => t.stato).join(', ') + ')' : '') + ((f.log || []).length ? ' | ' + f.log.join(' ; ') : ''));
+        }
       }
       await pausa(1500);
     }

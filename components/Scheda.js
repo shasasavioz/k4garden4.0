@@ -30,9 +30,11 @@ export function auctVersoAltre(t) {
 }
 
 // Una scheda. Quelle "aperta" mostrano subito i caratteri; le altre hanno un pulsante che li prepara quando serve.
-export default function Scheda({ t, apertaSubito, onElenco, onCompara, selezionata, senzaElenchi }) {
+export default function Scheda({ t, apertaSubito, onElenco, onCompara, selezionata, senzaElenchi, visti }) {
   const [aperta, setAperta] = useState(apertaSubito);
   const sinonimi = t.sinonimi || [];
+  const giaInPagina = (x) => !!visti && visti.has(String(x.binomio).toLowerCase()); // la specie e' gia' una scheda di questa pagina
+  const auctDaAprire = auctVersoAltre(t).filter((x) => !giaInPagina(x));
   const figli = t.figli || [];
   const elevate = t.elevate || [];
   const etichette = (t.daCandidati || []).filter((e) => String(e).replace(/ \(sinonimo secondo GBIF Backbone\)$/, '') !== t.nomeCompleto); // non ripetere il nome della scheda stessa
@@ -48,7 +50,7 @@ export default function Scheda({ t, apertaSubito, onElenco, onCompara, seleziona
       <p className="mt-1 text-sm text-gray-600">
         {t.rango?.toLowerCase()} · {t.famiglia}
       </p>
-      {((!senzaElenchi && (elevate.length > 0 || figli.length > 0 || auctVersoAltre(t).length > 0)) || onCompara) && (
+      {((!senzaElenchi && (elevate.length > 0 || figli.length > 0 || auctDaAprire.length > 0)) || onCompara) && (
         <div className="mt-3 flex flex-wrap gap-2">
           {onCompara && (
             <button
@@ -64,9 +66,9 @@ export default function Scheda({ t, apertaSubito, onElenco, onCompara, seleziona
               Ora riconosciute come specie a sé ({elevate.length}) →
             </button>
           )}
-          {!senzaElenchi && auctVersoAltre(t).length > 0 && (
+          {!senzaElenchi && auctDaAprire.length > 0 && (
             <button type="button" onClick={() => onElenco(t, 'auct')} className="rounded bg-amber-700 px-3 py-1.5 text-sm text-white hover:bg-amber-600">
-              Usato con auct.: schede delle specie a cui porta ({auctVersoAltre(t).length}) →
+              Usato con auct.: schede delle specie a cui porta ({auctDaAprire.length}) →
             </button>
           )}
           {!senzaElenchi && figli.length > 0 && (
@@ -99,6 +101,7 @@ export default function Scheda({ t, apertaSubito, onElenco, onCompara, seleziona
               <li key={x.binomio}>
                 <span className="italic">{x.binomio}</span> {x.autore} — «{x.sensu.join('; ')}» <span className="text-gray-500">({(x.fonti || []).slice(0, 3).join('; ')}{(x.fonti || []).length > 3 ? '…' : ''})</span>
                 {!auctVersoAltre(t).includes(x) && <span className="text-gray-500"> · per COL XR è già un sinonimo di questa specie</span>}
+                {giaInPagina(x) && <span className="text-gray-500"> · è una delle schede di questa pagina</span>}
               </li>
             ))}
           </ul>

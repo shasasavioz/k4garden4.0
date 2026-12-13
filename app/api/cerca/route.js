@@ -79,7 +79,7 @@ export async function GET(richiesta) {
   const migliore = taxonAccettato(dati);
   if (migliore?.colKey) {
     await completaAutonimo(migliore);
-    perCodice.set(migliore.colKey, { ...migliore, daCandidati: [] });
+    perCodice.set(migliore.colKey, { ...migliore, daCandidati: [], principale: true }); // la scheda del nome cercato (serve a Compara)
   }
 
   // nomi da risolvere (uno per bersaglio diverso)

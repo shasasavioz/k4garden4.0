@@ -66,11 +66,11 @@ export default function Caratteri({ colKey, sinonimiDaCercare = [] }) {
         }
 
         // fonti aggiunte dopo la prima volta (Tela Botanica, BHL): se il taxon non le ha ancora cercate si cercano ora (se sono già salvate la risposta è immediata)
-        for (const fonteExtra of ['powo', 'tela', 'bhl']) {
+        for (const fonteExtra of ['tela', 'bhl']) {
           if (annullato) return;
           let nuovi = 0;
           try {
-            setAvanzamento('Cerco in ' + (fonteExtra === 'powo' ? 'Kew (POWO)' : fonteExtra === 'tela' ? 'Tela Botanica' : 'Biodiversity Heritage Library') + '…');
+            setAvanzamento('Cerco in ' + (fonteExtra === 'tela' ? 'Tela Botanica' : 'Biodiversity Heritage Library') + '…');
             const rt = await fetch('/api/fonti?col=' + encodeURIComponent(colKey) + '&fonte=' + fonteExtra);
             const dt = await rt.json();
             nuovi = dt.nuoviApprovati || 0;

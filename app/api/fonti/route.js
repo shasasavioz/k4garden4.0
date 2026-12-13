@@ -25,7 +25,7 @@ const FONTI = [
 
 // Il segnaposto "nessun testo trovato" ricorda che la ricerca e' stata fatta, ma non vale per sempre: scade dopo 14 giorni
 // e quando cambia VERSIONE_RICERCA (si cambia ogni volta che una correzione puo' far trovare testi prima introvabili).
-const VERSIONE_RICERCA = 'v2';
+const VERSIONE_RICERCA = 'v3'; // v3: BHL con flore regionali in priorita'
 const GIORNI_SEGNAPOSTO = 14;
 const MOTIVO_NESSUNO = 'nessun_testo_' + VERSIONE_RICERCA;
 function segnapostoScaduto(r) {

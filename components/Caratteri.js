@@ -48,46 +48,60 @@ export default function Caratteri({ colKey, sinonimiDaCercare = [] }) {
           return;
         }
 
-        // fonti aggiunte dopo la prima volta (Tela Botanica): se il taxon non le ha ancora cercate si cercano ora (se sono già salvate la risposta è immediata)
-        let nuovi = 0;
-        for (const fonteExtra of ['tela', 'bhl']) {
-          if (annullato) return;
-          try {
-            const rt = await fetch('/api/fonti?col=' + encodeURIComponent(colKey) + '&fonte=' + fonteExtra);
-            const dt = await rt.json();
-            nuovi += dt.nuoviApprovati || 0;
-          } catch (e) {
-            // la fonte non risponde: la scheda funziona lo stesso
-          }
-        }
-        if (annullato) return;
-
-        // poi si cerca anche sotto i sinonimi (secondo COL XR): i testi finiscono nella scheda del nome accettato
-        for (let i = 0; i < sinonimiDaCercare.length; i++) {
-          if (annullato) return;
-          setAvanzamento('Cerco anche sotto i sinonimi (' + (i + 1) + '/' + sinonimiDaCercare.length + ')…');
-          try {
-            const rs = await fetch('/api/fonti?col=' + encodeURIComponent(colKey) + '&sinonimo=' + encodeURIComponent(sinonimiDaCercare[i]));
-            const ds = await rs.json();
-            nuovi += ds.nuoviApprovati || 0;
-          } catch (e) {
-            // un sinonimo che non risponde non blocca la scheda
-          }
-        }
-        if (annullato) return;
-        if (nuovi > 0) {
-          setAvanzamento('Aggiorno i caratteri con i nuovi testi…');
+        // Ogni volta che una ricerca porta testi nuovi, i caratteri si rifanno SUBITO e compaiono; appena sono 8 ci si ferma.
+        let quanti = (d.caratteri || []).length;
+        async function aggiorna() {
+          setAvanzamento('Trovato qualcosa di nuovo: aggiorno i caratteri…');
           try {
             const r2 = await fetch('/api/caratteri?col=' + encodeURIComponent(colKey) + '&rifai=1');
             const d2 = await r2.json();
             if (!annullato && (d2.caratteri || []).length) {
               setLista(d2.caratteri);
               setStato('fatto');
+              quanti = d2.caratteri.length;
             }
           } catch (e) {
             // restano i caratteri di prima
           }
         }
+
+        // fonti aggiunte dopo la prima volta (Tela Botanica, BHL): se il taxon non le ha ancora cercate si cercano ora (se sono già salvate la risposta è immediata)
+        for (const fonteExtra of ['tela', 'bhl']) {
+          if (annullato) return;
+          let nuovi = 0;
+          try {
+            setAvanzamento('Cerco in ' + (fonteExtra === 'tela' ? 'Tela Botanica' : 'Biodiversity Heritage Library') + '…');
+            const rt = await fetch('/api/fonti?col=' + encodeURIComponent(colKey) + '&fonte=' + fonteExtra);
+            const dt = await rt.json();
+            nuovi = dt.nuoviApprovati || 0;
+          } catch (e) {
+            // la fonte non risponde: la scheda funziona lo stesso
+          }
+          if (nuovi > 0 && !annullato) await aggiorna();
+          if (quanti >= 8) {
+            if (!annullato) setAvanzamento('');
+            return;
+          }
+        }
+
+        // poi si cerca anche sotto i sinonimi (secondo COL XR): i testi finiscono nella scheda del nome accettato
+        for (let i = 0; i < sinonimiDaCercare.length; i++) {
+          if (annullato) return;
+          setAvanzamento('Cerco anche sotto i sinonimi (' + (i + 1) + '/' + sinonimiDaCercare.length + ')…');
+          let nuovi = 0;
+          try {
+            const rs = await fetch('/api/fonti?col=' + encodeURIComponent(colKey) + '&sinonimo=' + encodeURIComponent(sinonimiDaCercare[i]));
+            const ds = await rs.json();
+            nuovi = ds.nuoviApprovati || 0;
+          } catch (e) {
+            // un sinonimo che non risponde non blocca la scheda
+          }
+          if (nuovi > 0 && !annullato) {
+            await aggiorna();
+            if (quanti >= 8) break; // basta: la scheda e' piena
+          }
+        }
+        if (annullato) return;
         if (!annullato) setAvanzamento('');
       } catch (e) {
         if (!annullato) {

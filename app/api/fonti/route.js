@@ -23,16 +23,18 @@ const FONTI = [
   { nome: 'BHL', chiave: 'bhl', soloEsplicita: true, cerca: (nome, autore, rango, sinonimi) => cercaBhl(nome, rango, sinonimi) },
 ];
 
-// Il segnaposto "nessun testo trovato" ricorda che la ricerca e' stata fatta, ma non vale per sempre: scade dopo 14 giorni
+// Il segnaposto "nessun testo trovato" ricorda che la ricerca e' stata fatta, ma non vale per sempre: scade dopo un tempo diverso per ogni fonte
 // e quando cambia VERSIONE_RICERCA (si cambia ogni volta che una correzione puo' far trovare testi prima introvabili).
-const VERSIONE_RICERCA = 'v3'; // v3: BHL con flore regionali in priorita'
-const GIORNI_SEGNAPOSTO = 14;
+const VERSIONE_RICERCA = 'v4'; // v4: BHL legge piu' pagine per volume
+// quanto vale il segnaposto «nessun testo» per fonte: BHL e Plazi cambiano poco (si ricontrolla solo quando cambia la versione della ricerca o ogni 6 mesi);
+// WFO e Tela possono aggiungere pagine, e Tela era in manutenzione
+const GIORNI_SEGNAPOSTO = { BHL: 180, PLAZI: 90, WFO: 30, TELA: 7 };
 const MOTIVO_NESSUNO = 'nessun_testo_' + VERSIONE_RICERCA;
 function segnapostoScaduto(r) {
   if (r.doc_id !== '__nessuno__') return false;
   if (r.motivo_scarto !== MOTIVO_NESSUNO) return true;
   const ms = Date.parse(r.preso_il || '') || 0;
-  return Date.now() - ms > GIORNI_SEGNAPOSTO * 86400000;
+  return Date.now() - ms > (GIORNI_SEGNAPOSTO[r.fonte] || 30) * 86400000;
 }
 
 export async function GET(richiesta) {

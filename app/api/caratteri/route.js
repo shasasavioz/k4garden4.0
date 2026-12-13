@@ -19,7 +19,7 @@ export async function GET(richiesta) {
   const rifai = parametri.get('rifai') === '1';
   if (!col) return NextResponse.json({ errore: 'Manca ?col=CODICE (per esempio ?col=77VBG)' }, { status: 400 });
 
-  const { data: taxon } = await supabaseServer.from('taxa').select('id, nome_accettato, dati').eq('col_key', col).maybeSingle();
+  const { data: taxon } = await supabaseServer.from('taxa').select('id, nome_accettato, famiglia, dati').eq('col_key', col).maybeSingle();
   if (!taxon) return NextResponse.json({ errore: 'Taxon non trovato in "taxa". Cercalo prima con /api/cerca.' }, { status: 404 });
 
   const genere = taxon.nome_accettato.split(' ')[0];
@@ -38,12 +38,12 @@ export async function GET(richiesta) {
     const { data, error } = await leggi();
     if (error) return NextResponse.json({ errore: error.message }, { status: 500 });
     const lavoro = data.map((c) => ({ ...c, disegno_chiave: null }));
-    const sceltaDisegni = await sceltaDisegniIA(supabaseServer, genere, lavoro);
+    const sceltaDisegni = await sceltaDisegniIA(supabaseServer, genere, lavoro, taxon.famiglia);
     if (!sceltaDisegni.errore) {
       for (const c of lavoro) await supabaseServer.from('caratteri').update({ disegno_chiave: c.disegno_chiave || null }).eq('id', c.id);
     }
     const pronti = lavoro.map((c) => ({ ...c, fonte: c.fonti_testi?.titolo || null }));
-    return NextResponse.json({ taxon: taxon.nome_accettato, sceltaDisegni, caratteri: await applicaDisegni(supabaseServer, genere, pronti) });
+    return NextResponse.json({ taxon: taxon.nome_accettato, sceltaDisegni, caratteri: await applicaDisegni(supabaseServer, genere, pronti, taxon.famiglia) });
   }
 
   if (!rifai) {
@@ -51,7 +51,7 @@ export async function GET(richiesta) {
     if (error) return NextResponse.json({ errore: error.message }, { status: 500 });
     if (data.length > 0) {
       const pronti = data.map((c) => ({ ...c, fonte: c.fonti_testi?.titolo || null }));
-      return NextResponse.json({ taxon: taxon.nome_accettato, dallaCache: true, caratteri: await applicaDisegni(supabaseServer, genere, pronti) });
+      return NextResponse.json({ taxon: taxon.nome_accettato, dallaCache: true, caratteri: await applicaDisegni(supabaseServer, genere, pronti, taxon.famiglia) });
     }
   }
 
@@ -79,7 +79,7 @@ export async function GET(richiesta) {
   const { buoni, scartati } = verifica(ia.json?.characters, usabili, taxon.nome_accettato, sinonimi);
 
   // tra i disegni che hai già fatto per questo genere, l'AI sceglie quello giusto; il codice controlla la scelta
-  const sceltaDisegni = await sceltaDisegniIA(supabaseServer, genere, buoni);
+  const sceltaDisegni = await sceltaDisegniIA(supabaseServer, genere, buoni, taxon.famiglia);
 
   // si sostituiscono i caratteri precedenti SOLO se ce ne sono di nuovi buoni
   if (buoni.length > 0) {
@@ -108,7 +108,8 @@ export async function GET(richiesta) {
     caratteri: await applicaDisegni(
       supabaseServer,
       genere,
-      buoni.map((b) => ({ organo: b.organo, caratteristica: b.caratteristica, dettaglio: b.dettaglio, citazione: b.citazione, disegno_chiave: b.disegno_chiave, fonte: b.fonte_titolo }))
+      buoni.map((b) => ({ organo: b.organo, caratteristica: b.caratteristica, dettaglio: b.dettaglio, citazione: b.citazione, disegno_chiave: b.disegno_chiave, fonte: b.fonte_titolo })),
+      taxon.famiglia
     ),
     scartati,
     esclusi,

@@ -38,7 +38,7 @@ const ASPETTI = { colour: 'colore', size: 'dimensioni', hairs: 'peli', margin: '
 // L'ASPETTO di un carattere (colore, dimensioni, peli, margine, numero, forma...): due specie si confrontano sullo stesso organo e lo stesso aspetto
 // ANCHE se i valori sono diversi (foglia ovata vs foglia ellittica = stessa riga: è proprio quello che si vuole confrontare).
 function aspetto(c) {
-  const feat = c.chiave ? String(c.chiave).split(' + ')[0].split('--')[2] || '' : '';
+  const feat = c.chiave ? String(c.chiave).split(' + ')[0].split('--').slice(-1)[0] || '' : ''; // l'ultima parte della chiave (anche se la chiave è generica: organo--caratteristica)
   const t = (feat + ' ' + String(c.caratteristica || '')).toLowerCase();
   if (/colou?r|yellow|white|red|pink|purple|blue|orange|violet|lila/.test(t)) return 'colour';
   if (/length|width|diameter|size|height|\btall\b|\blong\b|\bwide\b|\bmm\b|\bcm\b|\bdm\b/.test(t)) return 'size';
@@ -51,7 +51,7 @@ function aspetto(c) {
 
 // l'organo della riga: dalla chiave del disegno se c'è, altrimenti quello del carattere (fogliolina e peli contano come foglia)
 function organoRiga(c) {
-  const dalDisegno = c.chiave ? String(c.chiave).split(' + ')[0].split('--')[1] : null;
+  const dalDisegno = c.chiave ? String(c.chiave).split(' + ')[0].split('--').slice(-2)[0] : null;
   const o = String(dalDisegno || c.organo || '').toLowerCase();
   return o === 'leaflet' || o === 'hair' ? 'leaf' : o;
 }

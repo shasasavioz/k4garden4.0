@@ -86,8 +86,8 @@ async function main() {
     const col = encodeURIComponent(t.col_key);
     let nuovi = 0;
     let errori = 0;
-    // 1) fonti normali (Plazi, WFO, Tela); 2) Tela da sola se serve; 3) BHL
-    for (const percorso of ['/api/fonti?col=' + col, '/api/fonti?col=' + col + '&fonte=tela', '/api/fonti?col=' + col + '&fonte=bhl']) {
+    // solo fonti NUOVE: POWO (Kew) e Tela Botanica. Plazi, WFO e BHL le cerca gia' l'app quando si apre la scheda.
+    for (const percorso of ['/api/fonti?col=' + col + '&fonte=powo', '/api/fonti?col=' + col + '&fonte=tela']) {
       const r = await chiama(percorso);
       if (!r.ok || !r.json) { errori++; console.log('  ' + t.nome_accettato + ' ' + percorso + ': nessuna risposta utile (' + (r.stato || r.errore) + ')'); }
       else {

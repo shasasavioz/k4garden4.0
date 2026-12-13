@@ -5,7 +5,9 @@
 // Facoltative: TARGET_TAXA (codici COL o nomi separati da virgola), MAX_TAXA (default 40)
 const { createClient } = require('@supabase/supabase-js');
 
-const URL_SB = process.env.NEXT_PUBLIC_SUPABASE_URL;
+// dell'indirizzo conta solo https://xxxx.supabase.co: eventuali "/", "/rest/v1" o spazi in coda si tolgono
+let URL_SB = String(process.env.NEXT_PUBLIC_SUPABASE_URL || '').trim();
+try { URL_SB = new URL(URL_SB).origin; } catch (e) { /* resta com'e': il controllo sotto lo segnala */ }
 const CHIAVE_SB = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const APP = String(process.env.APP_BASE_URL || '').replace(/\/+$/, '');
 const TARGET = String(process.env.TARGET_TAXA || '').split(',').map((s) => s.trim()).filter(Boolean);

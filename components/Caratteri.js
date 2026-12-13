@@ -42,6 +42,12 @@ export default function Caratteri({ colKey, sinonimiDaCercare = [] }) {
           if (!(d.caratteri || []).length) setMessaggio('Nessun carattere verificato per ora.');
         }
 
+        // la scheda ha già 8 caratteri (il massimo): non c'è niente da aggiungere, si evitano tutte le ricerche
+        if ((d.caratteri || []).length >= 8) {
+          setAvanzamento('');
+          return;
+        }
+
         // fonti aggiunte dopo la prima volta (Tela Botanica): se il taxon non le ha ancora cercate si cercano ora (se sono già salvate la risposta è immediata)
         let nuovi = 0;
         for (const fonteExtra of ['tela', 'bhl']) {

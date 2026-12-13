@@ -101,7 +101,7 @@ async function main() {
         for (const f of r.json.fonti || []) {
           if (f.errore) errori++;
           // dettaglio per capire cosa e' successo: esito di ogni fonte
-          if (f.fonte === 'BHL-CHIAVE' && !f.dallaCache && !f.errore) usateAI++;
+          if (f.fonte === 'BHL-CHIAVE' && !f.dallaCache && !f.errore) { const m = (f.log || []).join(' ').match(/all'AI ne vanno (\d+)/); if (m && Number(m[1]) > 0) usateAI++; } // si conta solo quando l'AI e' stata davvero chiamata
           const stato = f.errore ? 'AVVISO: ' + f.errore : f.dallaCache ? 'gia\' in memoria' : 'cercata ora';
           const testi = (f.testi || []).filter((t) => t.doc_id !== '__nessuno__');
           console.log('    ' + f.fonte + ': ' + stato + (testi.length ? ' (' + testi.length + ' testi: ' + testi.map((t) => t.stato).join(', ') + ')' : '') + ((f.log || []).length ? ' | ' + f.log.join(' ; ') : ''));

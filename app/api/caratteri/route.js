@@ -3,10 +3,11 @@
 // chiede a Gemini di proporre i caratteri, li controlla e salva solo quelli verificati in "caratteri".
 // Se ci sono gia' caratteri salvati li legge; con &rifai=1 li rifa.
 //   &disegni=1  rifa SOLO la scelta dei disegni (tra quelli che hai già fatto) sui caratteri già salvati
+//   &tutti=1    (per Compara) i caratteri della scheda + TUTTI gli altri che i testi salvati permettono (salvati a parte, esteso=true: la scheda resta a 8)
 import { NextResponse } from 'next/server';
 import { supabaseServer } from '../../../lib/supabase-server';
 import { chiediGemini } from '../../../lib/gemini';
-import { sceltaTesti, costruisciPrompt, verifica } from '../../../lib/caratteri';
+import { sceltaTesti, costruisciPrompt, verifica, normalizza } from '../../../lib/caratteri';
 import { applicaDisegni } from '../../../lib/disegni';
 import { sceltaDisegniIA } from '../../../lib/disegniIA';
 
@@ -25,14 +26,57 @@ export async function GET(richiesta) {
   const genere = taxon.nome_accettato.split(' ')[0];
   const sinonimi = (taxon.dati?.sinonimi || []).filter((x) => x.cercabile).map((x) => x.nome);
 
-  const leggi = async () => {
+  const leggi = async (esteso = false) => {
     const { data, error } = await supabaseServer
       .from('caratteri')
       .select('id, organo, caratteristica, dettaglio, citazione, disegno_chiave, verificato, fonte_id, fonti_testi(titolo, url)')
       .eq('taxon_id', taxon.id)
+      .eq('esteso', esteso)
       .order('creato_il', { ascending: true });
     return { data: data || [], error };
   };
+
+  // COMPARA: i caratteri della scheda + tutti gli altri che si trovano nei testi già salvati (si calcolano la prima volta, poi sono salvati)
+  if (parametri.get('tutti') === '1') {
+    const base = await leggi(false);
+    if (base.error) return NextResponse.json({ errore: base.error.message }, { status: 500 });
+    if (base.data.length === 0) return NextResponse.json({ errore: 'La scheda non ha ancora caratteri: aprila prima (/api/caratteri?col=' + col + ')' }, { status: 409 });
+    const estesi = await leggi(true);
+    if (estesi.error) return NextResponse.json({ errore: estesi.error.message }, { status: 500 });
+    let nuovi = estesi.data;
+
+    // la scheda ha meno di 8 caratteri = i testi non ne avevano altri: niente da cercare
+    if (nuovi.length === 0 && base.data.length >= 8) {
+      const { data: righeT } = await supabaseServer
+        .from('fonti_testi')
+        .select('id, doc_id, titolo, url, testo')
+        .eq('taxon_id', taxon.id)
+        .eq('stato', 'approvato')
+        .not('testo', 'is', null);
+      const { usabili } = sceltaTesti(righeT || []);
+      if (usabili.length > 0) {
+        const gia = base.data.map((c) => c.dettaglio);
+        const ia = await chiediGemini(costruisciPrompt(taxon.nome_accettato, usabili, sinonimi, { massimo: 40, gia }), { maxToken: 16384 });
+        if (!ia.errore) {
+          const { buoni } = verifica(ia.json?.characters, usabili, taxon.nome_accettato, sinonimi);
+          const conosciute = new Set(base.data.map((c) => normalizza(c.citazione)));
+          const veri = buoni.filter((b) => !conosciute.has(normalizza(b.citazione)));
+          if (veri.length > 0) {
+            await sceltaDisegniIA(supabaseServer, genere, veri, taxon.famiglia);
+            const { error } = await supabaseServer.from('caratteri').insert(
+              veri.map((b) => ({
+                taxon_id: taxon.id, fonte_id: b.fonte_id, organo: b.organo, caratteristica: b.caratteristica, dettaglio: b.dettaglio,
+                citazione: b.citazione, disegno_chiave: b.disegno_chiave || null, lingua: 'it', verificato: true, esteso: true,
+              }))
+            );
+            if (!error) nuovi = (await leggi(true)).data;
+          }
+        }
+      }
+    }
+    const unione = [...base.data, ...nuovi].map((c) => ({ ...c, fonte: c.fonti_testi?.titolo || null }));
+    return NextResponse.json({ taxon: taxon.nome_accettato, nBase: base.data.length, nEstesi: nuovi.length, caratteri: await applicaDisegni(supabaseServer, genere, unione, taxon.famiglia) });
+  }
 
   if (parametri.get('disegni') === '1') {
     const { data, error } = await leggi();

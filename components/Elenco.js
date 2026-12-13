@@ -44,7 +44,7 @@ export default function Elenco({ genere, padre, onElenco, onCompara, selezione }
     (risultati[i] || [])
       .filter((t) => {
         if (viste.has(t.colKey)) return false;
-        if (genere === 'auct') viste.add(t.colKey);
+        viste.add(t.colKey); // la stessa specie non compare due volte (due nomi dell'elenco possono portare alla stessa scheda)
         return true;
       })
       .map((t) => ({ t, chiave: i + '-' + t.colKey }))
@@ -57,14 +57,14 @@ export default function Elenco({ genere, padre, onElenco, onCompara, selezione }
           Preparo le schede ({fatte}/{voci.length})…
         </p>
       )}
-           {genere !== 'figli' && (
+      {genere !== 'figli' && (
         <>
           <p className="mt-6 text-xs font-semibold uppercase tracking-wide text-gray-500">Specie cercata (per confrontarla)</p>
           <Scheda key={'padre-' + padre.colKey} t={padre} apertaSubito onElenco={onElenco} onCompara={onCompara} selezionata={selezione?.colKey === padre.colKey} senzaElenchi />
         </>
       )}
       <p className={(genere === 'figli' ? 'mt-6' : 'mt-8') + ' text-xs font-semibold uppercase tracking-wide text-gray-500'}>
-    {genere === 'elevate' ? 'Ora riconosciute come specie a sé' : genere === 'auct' ? 'Specie a cui portano gli usi con auct. in Italia' : 'Sottospecie e varietà ancora riconosciute'}
+        {genere === 'elevate' ? 'Ora riconosciute come specie a sé' : genere === 'auct' ? 'Specie a cui portano gli usi con auct. in Italia' : 'Sottospecie e varietà ancora riconosciute'}
       </p>
       {schede.map(({ t, chiave }, indice) => (
         <Scheda key={chiave} t={t} apertaSubito={indice < SCHEDE_SUBITO || t.caratteriPronti > 0} onElenco={onElenco} onCompara={onCompara} selezionata={selezione?.colKey === t.colKey} />
@@ -74,7 +74,7 @@ export default function Elenco({ genere, padre, onElenco, onCompara, selezione }
           Secondo COL XR i nomi segnalati portano alla stessa specie della scheda in alto (sono suoi sinonimi): non c&apos;è un&apos;altra scheda da mostrare.
         </p>
       )}
-      {genere !== 'auct' && fatte === voci.length && schede.length < voci.length && (
+      {genere !== 'auct' && fatte === voci.length && Object.values(risultati).some((r) => r.length === 0) && (
         <p className="mt-4 text-sm text-gray-500">Alcune schede non sono state trovate in COL XR.</p>
       )}
     </div>

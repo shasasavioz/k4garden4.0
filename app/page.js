@@ -213,7 +213,7 @@ export default function Home() {
         stato === 'fatto' &&
         risposta?.trovato &&
         (risposta.taxa || []).map((t, i) => (
-          <Scheda key={t.colKey} t={t} apertaSubito={i < SCHEDE_SUBITO || t.caratteriPronti > 0} onElenco={apriElenco} onCompara={comparaScheda} selezionata={selezione?.colKey === t.colKey} />
+          <Scheda key={t.colKey} visti={new Set((risposta.taxa || []).map((x) => String(x.nome).toLowerCase()))} t={t} apertaSubito={i < SCHEDE_SUBITO || t.caratteriPronti > 0} onElenco={apriElenco} onCompara={comparaScheda} selezionata={selezione?.colKey === t.colKey} />
         ))}
 
       {!vista && stato === 'fatto' && risposta?.infoNome && (

@@ -11,6 +11,9 @@ try { URL_SB = new URL(URL_SB).origin; } catch (e) { /* resta com'e': il control
 const CHIAVE_SB = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const APP = String(process.env.APP_BASE_URL || '').replace(/\/+$/, '');
 const TARGET = String(process.env.TARGET_TAXA || '').split(',').map((s) => s.trim()).filter(Boolean);
+// al massimo tante ricerche con AI (chiavi dicotomiche a ritroso) per notte: tiene fermo il costo
+const MAX_AI = Number(process.env.MAX_AI) >= 0 && process.env.MAX_AI !== undefined && process.env.MAX_AI !== '' ? Number(process.env.MAX_AI) : 20;
+let usateAI = 0;
 const MAX_TAXA = Number(process.env.MAX_TAXA) > 0 ? Number(process.env.MAX_TAXA) : 40;
 const MINIMO_CARATTERI = 3;
 const INIZIO = Date.now();
@@ -87,7 +90,10 @@ async function main() {
     let nuovi = 0;
     let errori = 0;
     // fonti nuove: Tela Botanica (altre in arrivo) e BHL (che l'app rilegge dalla memoria, e la rifa solo quando il segnaposto e' scaduto: 14 giorni o nuova versione della ricerca). Plazi e WFO si fanno all'apertura della scheda. Plazi, WFO e BHL le cerca gia' l'app quando si apre la scheda.
-    for (const percorso of ['/api/fonti?col=' + col + '&fonte=tela', '/api/fonti?col=' + col + '&fonte=bhl']) {
+    const percorsi = ['/api/fonti?col=' + col + '&fonte=tela', '/api/fonti?col=' + col + '&fonte=bhl'];
+    // chiavi dicotomiche lette a ritroso (usa l'AI): dopo BHL, con tetto per notte
+    if (usateAI < MAX_AI) percorsi.push('/api/fonti?col=' + col + '&fonte=chiavi');
+    for (const percorso of percorsi) {
       const r = await chiama(percorso);
       if (!r.ok || !r.json) { errori++; console.log('  ' + t.nome_accettato + ' ' + percorso + ': nessuna risposta utile (' + (r.stato || r.errore) + ')'); }
       else {
@@ -95,6 +101,7 @@ async function main() {
         for (const f of r.json.fonti || []) {
           if (f.errore) errori++;
           // dettaglio per capire cosa e' successo: esito di ogni fonte
+          if (f.fonte === 'BHL-CHIAVE' && !f.dallaCache && !f.errore) usateAI++;
           const stato = f.errore ? 'AVVISO: ' + f.errore : f.dallaCache ? 'gia\' in memoria' : 'cercata ora';
           const testi = (f.testi || []).filter((t) => t.doc_id !== '__nessuno__');
           console.log('    ' + f.fonte + ': ' + stato + (testi.length ? ' (' + testi.length + ' testi: ' + testi.map((t) => t.stato).join(', ') + ')' : '') + ((f.log || []).length ? ' | ' + f.log.join(' ; ') : ''));

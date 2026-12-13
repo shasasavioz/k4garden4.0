@@ -1,0 +1,35 @@
+name: Raccolta notturna dei testi
+
+on:
+  workflow_dispatch:
+    inputs:
+      taxa:
+        description: 'Codici COL o nomi separati da virgola (vuoto = tutte le schede con meno di 3 caratteri)'
+        required: false
+        default: ''
+  schedule:
+    - cron: '0 2 * * *'
+
+jobs:
+  raccogli:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Scarica il codice
+        uses: actions/checkout@v4
+
+      - name: Prepara Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Installa le dipendenze
+        run: npm install --no-audit --no-fund
+
+      - name: Raccogli i testi
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          APP_BASE_URL: ${{ secrets.APP_BASE_URL }}
+          TARGET_TAXA: ${{ github.event.inputs.taxa }}
+        run: node scripts/raccogli-testi.js

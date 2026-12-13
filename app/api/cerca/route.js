@@ -214,7 +214,7 @@ export async function GET(richiesta) {
 
   // quali schede hanno già i caratteri nel database (quelle compaiono subito complete)
   const idPerCodice = new Map((salvati || []).map((r) => [r.col_key, r.id]));
-  const { data: righeCar } = await supabaseServer.from('caratteri').select('taxon_id').in('taxon_id', [...idPerCodice.values()]);
+  const { data: righeCar } = await supabaseServer.from('caratteri').select('taxon_id').eq('esteso', false).in('taxon_id', [...idPerCodice.values()]);
   const conta = new Map();
   for (const r of righeCar || []) conta.set(r.taxon_id, (conta.get(r.taxon_id) || 0) + 1);
   for (const t of taxa) t.caratteriPronti = conta.get(idPerCodice.get(t.colKey)) || 0;

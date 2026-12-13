@@ -15,10 +15,13 @@ const ORDINE = Object.keys(ORGANI);
 
 const MASSIMO_SINONIMI_COMPARA = 25; // la scheda aperta li cerca tutti; qui, con la persona che aspetta, i primi (il resto lo completa la scheda quando la apri)
 
-// Se la specie non ha ancora testi (o non ha caratteri) la ricerca parte da qui, come quando si apre la scheda: fonti, Tela, BHL, sinonimi.
-async function raccogliFonti(t, avanza) {
-  const col = encodeURIComponent(t.colKey);
+// Carica i caratteri a stadi e li CONSEGNA man mano (consegna({ caratteri, nota, finito })): la persona vede subito quello che c'è, il resto arriva dopo.
+async function caricaCaratteri(t, avanza = () => {}, consegna = () => {}) {
+  const colKey = t.colKey;
+  const col = encodeURIComponent(colKey);
   const nome = t.nomeLatino || t.nome || '';
+  let caratteri = [];
+  const dai = (nota = null, finito = false) => consegna({ caratteri, nota, finito });
   const passo = async (url, messaggio) => {
     avanza(messaggio);
     try {
@@ -29,46 +32,50 @@ async function raccogliFonti(t, avanza) {
       return 0; // una fonte che non risponde non blocca il confronto
     }
   };
-  let nuovi = await passo('/api/fonti?col=' + col, 'Cerco le fonti di ' + nome + '…');
-  for (const fonte of ['tela', 'bhl']) nuovi += await passo('/api/fonti?col=' + col + '&fonte=' + fonte, 'Cerco altre fonti di ' + nome + ' (' + fonte + ')…');
-  const sinonimi = (t.sinonimi || []).filter((x) => x.cercabile).map((x) => x.nome).slice(0, MASSIMO_SINONIMI_COMPARA);
-  for (let i = 0; i < sinonimi.length; i++) {
-    nuovi += await passo('/api/fonti?col=' + col + '&sinonimo=' + encodeURIComponent(sinonimi[i]), 'Cerco ' + nome + ' sotto i sinonimi (' + (i + 1) + '/' + sinonimi.length + ')…');
-  }
-  return nuovi;
-}
-
-async function caricaCaratteri(t, avanza = () => {}) {
-  const colKey = t.colKey;
-  try {
-    let r = await fetch('/api/caratteri?col=' + encodeURIComponent(colKey));
-    let d = await r.json();
-    // la specie non ha mai avuto la scheda aperta: la ricerca parte adesso, poi si preparano i caratteri
-    if (r.status === 409 || (r.ok && !(d.caratteri || []).length)) {
-      const nuovi = await raccogliFonti(t, avanza);
-      if (nuovi > 0 || r.status === 409) {
-        avanza('Preparo i caratteri di ' + (t.nomeLatino || t.nome || '') + '…');
-        r = await fetch('/api/caratteri?col=' + encodeURIComponent(colKey) + '&rifai=1');
-        d = await r.json();
-      }
+  const preparaCaratteri = async () => {
+    avanza('Preparo i caratteri di ' + nome + '…');
+    const r = await fetch('/api/caratteri?col=' + col + '&rifai=1');
+    const d = await r.json();
+    if (r.ok && (d.caratteri || []).length) {
+      caratteri = d.caratteri;
+      dai();
     }
-    if (r.status === 409) return { caratteri: [], nota: 'Non ho ancora trovato fonti con una descrizione.' };
-    if (d.errore) return { caratteri: [], nota: d.errore };
-    let caratteri = d.caratteri || [];
-    // Compara usa TUTTI i caratteri che i testi salvati permettono (la scheda ne mostra 8): la prima volta ci vuole qualche secondo, poi sono salvati
+    return r.status;
+  };
+  try {
+    const r = await fetch('/api/caratteri?col=' + col);
+    const d = await r.json();
+    if (r.ok && (d.caratteri || []).length) {
+      caratteri = d.caratteri;
+      dai(); // quelli della scheda, subito
+    } else {
+      // la specie non ha ancora la scheda: la ricerca parte adesso, e i caratteri si mostrano appena ci sono (senza aspettare tutte le fonti)
+      await passo('/api/fonti?col=' + col, 'Cerco le fonti di ' + nome + '…');
+      await preparaCaratteri();
+      let nuovi = 0;
+      for (const fonte of ['tela', 'bhl']) nuovi += await passo('/api/fonti?col=' + col + '&fonte=' + fonte, 'Cerco altre fonti di ' + nome + ' (' + fonte + ')…');
+      const sinonimi = (t.sinonimi || []).filter((x) => x.cercabile).map((x) => x.nome).slice(0, MASSIMO_SINONIMI_COMPARA);
+      for (let k = 0; k < sinonimi.length; k++) {
+        nuovi += await passo('/api/fonti?col=' + col + '&sinonimo=' + encodeURIComponent(sinonimi[k]), 'Cerco ' + nome + ' sotto i sinonimi (' + (k + 1) + '/' + sinonimi.length + ')…');
+      }
+      if (nuovi > 0 || !caratteri.length) await preparaCaratteri();
+    }
+    // tutti gli altri caratteri che i testi salvati permettono (la scheda ne mostra 8): la prima volta ci vuole qualche secondo, poi sono salvati
     if (caratteri.length) {
-      avanza('Cerco tutti i caratteri di ' + (t.nomeLatino || t.nome || '') + '…');
+      avanza('Cerco tutti i caratteri di ' + nome + '…');
       try {
-        const rt = await fetch('/api/caratteri?col=' + encodeURIComponent(colKey) + '&tutti=1');
+        const rt = await fetch('/api/caratteri?col=' + col + '&tutti=1');
         const dt = await rt.json();
         if (rt.ok && (dt.caratteri || []).length >= caratteri.length) caratteri = dt.caratteri;
       } catch (e) {
         // se non risponde, restano quelli della scheda
       }
     }
-    return { caratteri, nota: caratteri.length ? null : 'Nessun carattere verificato per ora.' };
+    avanza('');
+    dai(caratteri.length ? null : 'Non ho trovato fonti con una descrizione di questa specie.', true);
   } catch (e) {
-    return { caratteri: [], nota: 'Non riesco a leggere i caratteri.' };
+    avanza('');
+    dai('Non riesco a leggere i caratteri.', true);
   }
 }
 
@@ -172,27 +179,27 @@ function Testata({ t }) {
 }
 
 export default function Confronto({ a, b, onChiudi }) {
-  const [dati, setDati] = useState(null);
+  const vuoto = { caratteri: [], nota: null, finito: false };
+  const [lati, setLati] = useState({ a: vuoto, b: vuoto });
   const [avanzamento, setAvanzamento] = useState({ a: '', b: '' });
 
   useEffect(() => {
     let attuale = true;
-    setDati(null);
+    setLati({ a: vuoto, b: vuoto });
     setAvanzamento({ a: '', b: '' });
-    (async () => {
-      const [x, y] = await Promise.all([
-        caricaCaratteri(a, (m) => attuale && setAvanzamento((p) => ({ ...p, a: m }))),
-        caricaCaratteri(b, (m) => attuale && setAvanzamento((p) => ({ ...p, b: m }))),
-      ]);
-      if (attuale) setDati({ x, y });
-    })();
+    caricaCaratteri(a, (m) => attuale && setAvanzamento((p) => ({ ...p, a: m })), (x) => attuale && setLati((p) => ({ ...p, a: x })));
+    caricaCaratteri(b, (m) => attuale && setAvanzamento((p) => ({ ...p, b: m })), (x) => attuale && setLati((p) => ({ ...p, b: x })));
     return () => {
       attuale = false;
     };
   }, [a.colKey, b.colKey]);
 
-  const righe = dati ? costruisciRighe(dati.x.caratteri, dati.y.caratteri) : [];
-  const insieme = righe.filter((r) => r.a.length && r.b.length).length;
+  // si mostra SOLO quello che si può confrontare (stesso organo e stesso aspetto in tutte e due); il resto sta in una sezione chiusa
+  const tutteRighe = costruisciRighe(lati.a.caratteri, lati.b.caratteri);
+  const righe = tutteRighe.filter((r) => r.a.length && r.b.length);
+  const soloUna = tutteRighe.length - righe.length;
+  const insieme = righe.length;
+  const finito = lati.a.finito && lati.b.finito;
 
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-white">
@@ -209,51 +216,54 @@ export default function Confronto({ a, b, onChiudi }) {
           <div className="min-w-0 border-t-4 border-blue-700 pt-1"><Testata t={b} /></div>
         </div>
 
-        {!dati && (
-          <div className="mt-4 text-sm text-gray-500">
-            <p>Preparo il confronto… (se una specie non ha ancora la scheda pronta la ricerca parte adesso e ci vuole un po')</p>
-            {avanzamento.a && <p className="mt-1 text-xs">{avanzamento.a}</p>}
-            {avanzamento.b && <p className="mt-1 text-xs">{avanzamento.b}</p>}
+        {!finito && (
+          <div className="mt-3 rounded border border-blue-200 bg-blue-50 p-2 text-xs text-blue-900">
+            <p>Cerco i caratteri… i risultati compaiono man mano che arrivano.</p>
+            {avanzamento.a && <p className="mt-1">Prima specie: {avanzamento.a}</p>}
+            {avanzamento.b && <p className="mt-1">Seconda specie: {avanzamento.b}</p>}
           </div>
         )}
 
-        {dati && (
-          <div className="mt-3 space-y-2">
-            {(dati.x.nota || dati.y.nota) && (
-              <p className="rounded border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900">
-                {dati.x.nota && <span>Prima specie: {dati.x.nota} </span>}
-                {dati.y.nota && <span>Seconda specie: {dati.y.nota}</span>}
+        <div className="mt-3 space-y-2">
+          {(lati.a.nota || lati.b.nota) && (
+            <p className="rounded border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900">
+              {lati.a.nota && <span>Prima specie: {lati.a.nota} </span>}
+              {lati.b.nota && <span>Seconda specie: {lati.b.nota}</span>}
+            </p>
+          )}
+          {insieme > 0 && (
+            <p className="text-xs text-gray-600">
+              {insieme} {insieme === 1 ? 'aspetto confrontabile' : 'aspetti confrontabili'} (stesso organo e stesso aspetto nelle due specie, anche con valori diversi).
+            </p>
+          )}
+          {righe.map((r) => (
+            <div key={r.k} className="rounded border border-green-700 bg-green-50 p-2">
+              <p className="mb-1 text-[10px] uppercase tracking-wide text-gray-500">
+                {ORGANI[r.organo] || r.organo}
+                {ASPETTI[r.aspetto] ? ' · ' + ASPETTI[r.aspetto] : ''}
               </p>
-            )}
-            {righe.length > 0 && (
-              <p className="text-xs text-gray-600">
-                {insieme} {insieme === 1 ? 'aspetto confrontabile' : 'aspetti confrontabili'} (stesso organo e stesso aspetto nelle due specie, anche con valori diversi): sono in alto, in verde.
-              </p>
-            )}
-            {righe.map((r) => (
-              <div key={r.k} className={'rounded border p-2 ' + (r.a.length && r.b.length ? 'border-green-700 bg-green-50' : 'border-gray-200 bg-gray-50')}>
-                <p className="mb-1 text-[10px] uppercase tracking-wide text-gray-500">
-                  {ORGANI[r.organo] || r.organo}
-                  {ASPETTI[r.aspetto] ? ' · ' + ASPETTI[r.aspetto] : ''}
-                </p>
-                <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2">
-                  <div className="min-w-0 rounded border-t-4 border-green-700 bg-white p-2"><Cella lista={r.a} /></div>
-                  <div className="min-w-0 rounded border-t-4 border-blue-700 bg-white p-2"><Cella lista={r.b} /></div>
-                </div>
+              <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2">
+                <div className="min-w-0 rounded border-t-4 border-green-700 bg-white p-2"><Cella lista={r.a} /></div>
+                <div className="min-w-0 rounded border-t-4 border-blue-700 bg-white p-2"><Cella lista={r.b} /></div>
               </div>
-            ))}
-            {righe.length === 0 && <p className="text-sm italic text-gray-500">Nessun carattere documentato per nessuna delle due specie.</p>}
-            <p className="pt-2 text-[10px] text-gray-500">Solo dati delle schede, con la loro fonte: nessun testo scritto dall&apos;AI. I caratteri mancanti restano «non documentato».</p>
-          </div>
-        )}
+            </div>
+          ))}
+          {finito && insieme === 0 && <p className="text-sm italic text-gray-500">Per ora le due specie non hanno nessun aspetto in comune da confrontare.</p>}
+          {finito && soloUna > 0 && (
+            <p className="pt-1 text-[10px] text-gray-500">
+              Altri {soloUna} {soloUna === 1 ? 'aspetto è presente' : 'aspetti sono presenti'} in una sola specie e non {soloUna === 1 ? 'viene mostrato' : 'vengono mostrati'}: manca un dato da confrontare.
+            </p>
+          )}
+          <p className="pt-2 text-[10px] text-gray-500">Solo dati delle schede, con la loro fonte: nessun testo scritto dall&apos;AI.</p>
+        </div>
       </div>
     </div>
   );
 }
 
-// Una barra di ricerca a tendina per scegliere una specie (nomi senza autore, con subsp. e var.)
+// Una barra di ricerca a tendina per scegliere una specie (nome e AUTORE, con subsp. e var.: due omonimi con autori diversi si distinguono)
 function BarraSpecie({ etichetta, valore, onScelta }) {
-  const [testo, setTesto] = useState(valore || '');
+  const [testo, setTesto] = useState(valore ? valore.nome + (valore.autore ? ' ' + valore.autore : '') : '');
   const [lista, setLista] = useState([]);
   const [aperta, setAperta] = useState(false);
   const appenaScelta = useRef(false);
@@ -272,7 +282,7 @@ function BarraSpecie({ etichetta, valore, onScelta }) {
     let attuale = true;
     const timer = setTimeout(async () => {
       try {
-        const r = await fetch('/api/suggerisci?q=' + encodeURIComponent(q));
+        const r = await fetch('/api/suggerisci?autori=1&q=' + encodeURIComponent(q));
         const l = await r.json();
         if (!attuale) return;
         setLista(Array.isArray(l) ? l : []);
@@ -301,22 +311,22 @@ function BarraSpecie({ etichetta, valore, onScelta }) {
         placeholder="Scrivi un nome (anche un sinonimo)"
         className="mt-1 w-full rounded border border-gray-300 px-3 py-2 text-sm"
       />
-      {valore && <p className="mt-1 pl-1 text-[11px] text-green-800">Scelta: {valore}</p>}
+      {valore && <p className="mt-1 pl-1 text-[11px] text-green-800">Scelta: {valore.nome} {valore.autore}</p>}
       {aperta && lista.length > 0 && (
         <ul className="absolute z-50 mt-1 max-h-64 w-full overflow-y-auto rounded border border-green-700 bg-white shadow">
           {lista.map((x) => (
-            <li key={x.nome}>
+            <li key={x.nome + '|' + x.autore}>
               <button
                 type="button"
                 onClick={() => {
                   appenaScelta.current = true;
-                  setTesto(x.nome);
+                  setTesto(x.nome + (x.autore ? ' ' + x.autore : ''));
                   setAperta(false);
-                  onScelta(x.nome);
+                  onScelta({ nome: x.nome, autore: x.autore || '' });
                 }}
                 className="flex w-full flex-col px-3 py-2 text-left text-sm hover:bg-green-50"
               >
-                <span className="italic font-semibold">{x.nome}</span>
+                <span><span className="italic font-semibold">{x.nome}</span> <span className="text-gray-600">{x.autore}</span></span>
                 <span className="text-[11px] text-gray-500">
                   {x.famiglia}
                   {x.stato && x.stato !== 'ACCEPTED' ? ' · ' + x.stato.toLowerCase().replace(/_/g, ' ') : ''}
@@ -336,10 +346,11 @@ export function ScegliDue({ onConfronta, onChiudi }) {
   const [b, setB] = useState(null);
   const [stato, setStato] = useState('');
 
-  async function risolvi(nome) {
-    const r = await fetch('/api/cerca?esatto=1&q=' + encodeURIComponent(nome));
+  // il nome si cerca CON l'autore; tra le schede restituite si prende quella del nome scelto (non la prima della lista)
+  async function risolvi(scelta) {
+    const r = await fetch('/api/cerca?esatto=1&q=' + encodeURIComponent(scelta.nome + (scelta.autore ? ' ' + scelta.autore : '')));
     const d = await r.json();
-    return d.trovato ? d.taxa[0] : null;
+    return d.trovato ? (d.taxa || []).find((t) => t.principale) || d.taxa[0] : null;
   }
 
   async function confronta() {
@@ -347,7 +358,7 @@ export function ScegliDue({ onConfronta, onChiudi }) {
     try {
       const [x, y] = await Promise.all([risolvi(a), risolvi(b)]);
       if (!x || !y) {
-        setStato('COL XR non ha trovato ' + (!x ? '«' + a + '»' : '«' + b + '»') + '.');
+        setStato('COL XR non ha trovato ' + (!x ? '«' + a.nome + '»' : '«' + b.nome + '»') + '.');
         return;
       }
       setStato('');

@@ -13,20 +13,51 @@ const ORGANI = {
 };
 const ORDINE = Object.keys(ORGANI);
 
-async function caricaCaratteri(colKey) {
+const MASSIMO_SINONIMI_COMPARA = 25; // la scheda aperta li cerca tutti; qui, con la persona che aspetta, i primi (il resto lo completa la scheda quando la apri)
+
+// Se la specie non ha ancora testi (o non ha caratteri) la ricerca parte da qui, come quando si apre la scheda: fonti, Tela, BHL, sinonimi.
+async function raccogliFonti(t, avanza) {
+  const col = encodeURIComponent(t.colKey);
+  const nome = t.nomeLatino || t.nome || '';
+  const passo = async (url, messaggio) => {
+    avanza(messaggio);
+    try {
+      const r = await fetch(url);
+      const d = await r.json();
+      return d.nuoviApprovati || 0;
+    } catch (e) {
+      return 0; // una fonte che non risponde non blocca il confronto
+    }
+  };
+  let nuovi = await passo('/api/fonti?col=' + col, 'Cerco le fonti di ' + nome + '…');
+  for (const fonte of ['tela', 'bhl']) nuovi += await passo('/api/fonti?col=' + col + '&fonte=' + fonte, 'Cerco altre fonti di ' + nome + ' (' + fonte + ')…');
+  const sinonimi = (t.sinonimi || []).filter((x) => x.cercabile).map((x) => x.nome).slice(0, MASSIMO_SINONIMI_COMPARA);
+  for (let i = 0; i < sinonimi.length; i++) {
+    nuovi += await passo('/api/fonti?col=' + col + '&sinonimo=' + encodeURIComponent(sinonimi[i]), 'Cerco ' + nome + ' sotto i sinonimi (' + (i + 1) + '/' + sinonimi.length + ')…');
+  }
+  return nuovi;
+}
+
+async function caricaCaratteri(t, avanza = () => {}) {
+  const colKey = t.colKey;
   try {
     let r = await fetch('/api/caratteri?col=' + encodeURIComponent(colKey));
     let d = await r.json();
-    if (r.status === 409) {
-      await fetch('/api/fonti?col=' + encodeURIComponent(colKey));
-      r = await fetch('/api/caratteri?col=' + encodeURIComponent(colKey));
-      d = await r.json();
+    // la specie non ha mai avuto la scheda aperta: la ricerca parte adesso, poi si preparano i caratteri
+    if (r.status === 409 || (r.ok && !(d.caratteri || []).length)) {
+      const nuovi = await raccogliFonti(t, avanza);
+      if (nuovi > 0 || r.status === 409) {
+        avanza('Preparo i caratteri di ' + (t.nomeLatino || t.nome || '') + '…');
+        r = await fetch('/api/caratteri?col=' + encodeURIComponent(colKey) + '&rifai=1');
+        d = await r.json();
+      }
     }
     if (r.status === 409) return { caratteri: [], nota: 'Non ho ancora trovato fonti con una descrizione.' };
     if (d.errore) return { caratteri: [], nota: d.errore };
     let caratteri = d.caratteri || [];
     // Compara usa TUTTI i caratteri che i testi salvati permettono (la scheda ne mostra 8): la prima volta ci vuole qualche secondo, poi sono salvati
     if (caratteri.length) {
+      avanza('Cerco tutti i caratteri di ' + (t.nomeLatino || t.nome || '') + '…');
       try {
         const rt = await fetch('/api/caratteri?col=' + encodeURIComponent(colKey) + '&tutti=1');
         const dt = await rt.json();
@@ -142,12 +173,17 @@ function Testata({ t }) {
 
 export default function Confronto({ a, b, onChiudi }) {
   const [dati, setDati] = useState(null);
+  const [avanzamento, setAvanzamento] = useState({ a: '', b: '' });
 
   useEffect(() => {
     let attuale = true;
     setDati(null);
+    setAvanzamento({ a: '', b: '' });
     (async () => {
-      const [x, y] = await Promise.all([caricaCaratteri(a.colKey), caricaCaratteri(b.colKey)]);
+      const [x, y] = await Promise.all([
+        caricaCaratteri(a, (m) => attuale && setAvanzamento((p) => ({ ...p, a: m }))),
+        caricaCaratteri(b, (m) => attuale && setAvanzamento((p) => ({ ...p, b: m }))),
+      ]);
       if (attuale) setDati({ x, y });
     })();
     return () => {
@@ -173,7 +209,13 @@ export default function Confronto({ a, b, onChiudi }) {
           <div className="min-w-0 border-t-4 border-blue-700 pt-1"><Testata t={b} /></div>
         </div>
 
-        {!dati && <p className="mt-4 text-sm text-gray-500">Preparo il confronto… (se una scheda non è ancora pronta ci vuole qualche secondo)</p>}
+        {!dati && (
+          <div className="mt-4 text-sm text-gray-500">
+            <p>Preparo il confronto… (se una specie non ha ancora la scheda pronta la ricerca parte adesso e ci vuole un po')</p>
+            {avanzamento.a && <p className="mt-1 text-xs">{avanzamento.a}</p>}
+            {avanzamento.b && <p className="mt-1 text-xs">{avanzamento.b}</p>}
+          </div>
+        )}
 
         {dati && (
           <div className="mt-3 space-y-2">

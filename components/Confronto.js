@@ -24,7 +24,17 @@ async function caricaCaratteri(colKey) {
     }
     if (r.status === 409) return { caratteri: [], nota: 'Non ho ancora trovato fonti con una descrizione.' };
     if (d.errore) return { caratteri: [], nota: d.errore };
-    const caratteri = d.caratteri || [];
+    let caratteri = d.caratteri || [];
+    // Compara usa TUTTI i caratteri che i testi salvati permettono (la scheda ne mostra 8): la prima volta ci vuole qualche secondo, poi sono salvati
+    if (caratteri.length) {
+      try {
+        const rt = await fetch('/api/caratteri?col=' + encodeURIComponent(colKey) + '&tutti=1');
+        const dt = await rt.json();
+        if (rt.ok && (dt.caratteri || []).length >= caratteri.length) caratteri = dt.caratteri;
+      } catch (e) {
+        // se non risponde, restano quelli della scheda
+      }
+    }
     return { caratteri, nota: caratteri.length ? null : 'Nessun carattere verificato per ora.' };
   } catch (e) {
     return { caratteri: [], nota: 'Non riesco a leggere i caratteri.' };

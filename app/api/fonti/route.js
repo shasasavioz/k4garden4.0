@@ -17,10 +17,14 @@ import { cercaIpni } from '../../../lib/ipni';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
+const infra = (rango) => ['SUBSPECIES', 'VARIETY'].includes(String(rango || '').toUpperCase());
+const soloSpecie = (n) => ({ documenti: [], log: [n + ': fonte a livello di specie, non usata per sottospecie/varieta\''], riuscita: true });
+
 // Ogni fonte: nome nella tabella + funzione di ricerca. Aggiungere una fonte = aggiungere una riga qui.
 const FONTI = [
-  { nome: 'PLAZI', chiave: 'plazi', cerca: (nome) => cercaPlazi(nome) },
-  { nome: 'WFO', chiave: 'wfo', cerca: (nome, autore) => cercaWfo(nome, autore) },
+  // PLAZI e WFO cercano per binomio (specie): per sottospecie e varieta' darebbero il testo della SPECIE, vietato -> nessun testo
+  { nome: 'PLAZI', chiave: 'plazi', cerca: (nome, autore, rango) => (infra(rango) ? soloSpecie('PLAZI') : cercaPlazi(nome)) },
+  { nome: 'WFO', chiave: 'wfo', cerca: (nome, autore, rango) => (infra(rango) ? soloSpecie('WFO') : cercaWfo(nome, autore)) },
   // chiavi dicotomiche di BHL lette a ritroso: usa l'AI (costo), quindi solo se richiesta (&fonte=chiavi): lo fa il lavoro notturno
   // flora bulgara (Stoyanov et al. 2021) letta dalla tabella flora_bulgaria: veloce, nessun costo
   { nome: 'FLORA_BG', chiave: 'bg', cerca: (nome, autore, rango, sinonimi) => cercaFloraBulgaria(nome, rango, sinonimi) },
@@ -215,7 +219,9 @@ async function cercaSottoSinonimo(taxon, nome, rifai, soloFonte) {
 
     let esito;
     try {
-      esito = await fonte.cerca(sin.nome, sin.autore, sin.rango);
+      esito = ['plazi', 'wfo'].includes(fonte.chiave) && infra(taxon.rango)
+        ? soloSpecie(fonte.nome) // scheda di sottospecie/varieta': niente testi di specie nemmeno sotto i sinonimi
+        : await fonte.cerca(sin.nome, sin.autore, sin.rango);
     } catch (e) {
       resoconto.push({ fonte: fonte.nome, errore: 'non risponde: ' + e.message });
       continue;

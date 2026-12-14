@@ -55,6 +55,29 @@ async function chiama(percorso) {
   }
 }
 
+// Citazione originale di un nome secondo IPNI (rivista, anno, pagine, eventuale collegamento a BHL): serve per sapere DOVE cercare a mano il protologo.
+async function citazioneIpni(nome) {
+  const c = new AbortController();
+  const t = setTimeout(() => c.abort(), 20000);
+  try {
+    const r = await fetch('https://beta.ipni.org/api/1/search?perPage=6&q=' + encodeURIComponent(nome), { signal: c.signal, headers: { 'User-Agent': 'K4Garden/4.0' } });
+    if (!r.ok) return 'IPNI non risponde (HTTP ' + r.status + ')';
+    const j = await r.json();
+    const trovati = (j.results || []).filter((x) => String(x.name || '').toLowerCase() === nome.toLowerCase().replace(/\s+(subsp|ssp|var|f)\.\s+/, ' ')).slice(0, 2);
+    if (!trovati.length) return 'IPNI: nessun nome corrispondente';
+    return trovati.map((x) => [x.name, x.authors, '—', x.publication || x.reference || '?', x.publicationYear ? '(' + x.publicationYear + ')' : '', x.collation || '', x.bhlLink ? 'BHL: ' + x.bhlLink : '', x.id ? 'https://ipni.org/n/' + String(x.id).replace(/^urn:lsid:ipni.org:names:/, '') : ''].filter(Boolean).join(' ')).join(' || ');
+  } catch (e) {
+    return 'IPNI non raggiungibile: ' + e.message;
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+async function haTestiApprovati(taxonId) {
+  const { count } = await sb.from('fonti_testi').select('id', { count: 'exact', head: true }).eq('taxon_id', taxonId).eq('stato', 'approvato');
+  return (count || 0) > 0;
+}
+
 async function scegliTaxa() {
   const taxa = await tutteLeRighe('taxa', 'id, col_key, nome_accettato, rango');
   const conTarget = TARGET.length > 0;
@@ -89,6 +112,7 @@ async function main() {
   const lavoro = coda.slice(0, MAX_TAXA);
   console.log('Schede da completare: ' + coda.length + '; ne elaboro ' + lavoro.length + '.');
   const rapporto = { fatti: 0, nuoviTesti: 0, errori: 0 };
+  const daFareAMano = [];
   for (const t of lavoro) {
     if (Date.now() - INIZIO > LIMITE_MS) { console.log('Tempo quasi finito: mi fermo, riprendo domani.'); break; }
     const col = encodeURIComponent(t.col_key);
@@ -98,6 +122,8 @@ async function main() {
     const percorsi = ['/api/fonti?col=' + col + '&fonte=tela', '/api/fonti?col=' + col + '&fonte=bhl'];
     // chiavi dicotomiche lette a ritroso (usa l'AI): dopo BHL, con tetto per notte
     if (usateAI < MAX_AI) percorsi.push('/api/fonti?col=' + col + '&fonte=chiavi');
+    // protologo secondo IPNI (se IPNI da' il collegamento a BHL): costo zero
+    percorsi.push('/api/fonti?col=' + col + '&fonte=ipni');
     for (const percorso of percorsi) {
       const r = await chiama(percorso);
       if (!r.ok || !r.json) { errori++; console.log('  ' + t.nome_accettato + ' ' + percorso + ': nessuna risposta utile (' + (r.stato || r.errore) + ')'); }
@@ -118,6 +144,18 @@ async function main() {
     rapporto.nuoviTesti += nuovi;
     if (errori) rapporto.errori++;
     console.log(t.nome_accettato + ' (' + t.col_key + '): nuovi testi approvati ' + nuovi + (errori ? ', con ' + errori + ' avvisi' : ''));
+    // ancora niente (nemmeno da prima): si segna dove cercare a mano il testo originale (protologo) secondo IPNI
+    if (nuovi === 0 && !(await haTestiApprovati(t.id))) {
+      const ipni = await citazioneIpni(t.nome_accettato);
+      console.log('    DA FARE A MANO: ' + ipni);
+      daFareAMano.push(t.nome_accettato + ' (' + t.col_key + '): ' + ipni);
+      await pausa(800);
+    }
+  }
+  if (daFareAMano.length && process.env.GITHUB_STEP_SUMMARY) {
+    try {
+      require('fs').appendFileSync(process.env.GITHUB_STEP_SUMMARY, '## Schede ancora senza testi: dove cercare il testo originale\n\n' + daFareAMano.map((x) => '- ' + x).join('\n') + '\n');
+    } catch (e) { /* il riepilogo e' un di piu' */ }
   }
   console.log('Fine. Schede elaborate: ' + rapporto.fatti + ', nuovi testi approvati: ' + rapporto.nuoviTesti + ', schede con avvisi: ' + rapporto.errori + '.');
 }

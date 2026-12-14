@@ -145,7 +145,14 @@ export default function Caratteri({ colKey, sinonimiDaCercare = [] }) {
             <div className="text-xs uppercase tracking-wide text-gray-500">{c.organo}</div>
             <div>{c.dettaglio}</div>
             <div className="mt-1 text-xs text-gray-500">
-              «{c.citazione}» — {c.fonte || c.fonti_testi?.titolo}
+              «{c.citazione}» —{' '}
+              {/^https?:\/\//.test(String(c.fonti_testi?.url || '')) ? (
+                <a href={c.fonti_testi.url} target="_blank" rel="noopener noreferrer" className="text-blue-700 underline hover:text-blue-900">
+                  {c.fonte || c.fonti_testi?.titolo}
+                </a>
+              ) : (
+                c.fonte || c.fonti_testi?.titolo
+              )}
             </div>
             {curatore && (
               <div className="mt-1 break-all text-[10px] text-blue-700">

@@ -152,7 +152,7 @@ export async function GET(richiesta) {
     caratteri: await applicaDisegni(
       supabaseServer,
       genere,
-      buoni.map((b) => ({ organo: b.organo, caratteristica: b.caratteristica, dettaglio: b.dettaglio, citazione: b.citazione, disegno_chiave: b.disegno_chiave, fonte: b.fonte_titolo })),
+      buoni.map((b) => ({ organo: b.organo, caratteristica: b.caratteristica, dettaglio: b.dettaglio, citazione: b.citazione, disegno_chiave: b.disegno_chiave, fonte: b.fonte_titolo, fonti_testi: { titolo: b.fonte_titolo, url: b.fonte_url || null } })),
       taxon.famiglia
     ),
     scartati,

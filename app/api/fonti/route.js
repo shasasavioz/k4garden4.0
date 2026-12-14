@@ -30,9 +30,9 @@ const FONTI = [
       const t0 = Date.now();
       const esito = await cercaBhl(nome, rango, sinonimi);
       // se l'indice dei nomi non ha dato nulla, si leggono le pagine delle flore cercando le voci numerate con il nome abbreviato (senza AI, tempo corto)
-      if (esito.riuscita && !(esito.documenti || []).length && Date.now() - t0 < 20000) {
+      if (esito.riuscita && !(esito.documenti || []).length && Date.now() - t0 < 12000) {
         try {
-          const v = await cercaChiaviBhl(nome, rango, sinonimi, { senzaAI: true, tempoMax: 14000, maxPagine: 70 });
+          const v = await cercaChiaviBhl(nome, rango, sinonimi, { senzaAI: true, tempoMax: 12000, maxPagine: 60, senzaNomiGrandi: true });
           esito.documenti = v.documenti;
           esito.log = [...(esito.log || []), ...(v.log || []).map((x) => 'voci: ' + x)];
         } catch (e) {

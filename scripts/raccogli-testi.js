@@ -68,13 +68,18 @@ async function scegliTaxa() {
   for (const c of caratteri) quanti.set(c.taxon_id, (quanti.get(c.taxon_id) || 0) + 1);
   scelti = scelti.filter((t) => (quanti.get(t.id) || 0) < MINIMO_CARATTERI);
 
-  // le piu' trascurate per prime: l'app stessa (/api/fonti) ricerca solo le fonti con segnaposto scaduto (14 giorni o versione vecchia), le altre le legge dalla memoria
-  const righe = await tutteLeRighe('fonti_testi', 'taxon_id, preso_il');
+  // le piu' trascurate per prime: l'app stessa (/api/fonti) ricerca solo le fonti con segnaposto scaduto, le altre le legge dalla memoria
+  const righe = await tutteLeRighe('fonti_testi', 'taxon_id, preso_il, fonte');
   const ultimo = new Map();
+  // "aperta": la scheda e' stata aperta davvero da qualcuno (all'apertura l'app cerca Plazi e WFO; il lavoro notturno non le cerca mai)
+  const aperta = new Set();
   for (const r of righe) {
     const ms = Date.parse(r.preso_il || '') || 0;
     if (ms > (ultimo.get(r.taxon_id) || 0)) ultimo.set(r.taxon_id, ms);
+    if (['PLAZI', 'WFO'].includes(String(r.fonte || '').toUpperCase())) aperta.add(r.taxon_id);
   }
+  // solo le schede che qualcuno ha provato ad aprire e che sono rimaste con meno di 3 caratteri (quelle mai aperte non si toccano)
+  scelti = scelti.filter((t) => aperta.has(t.id));
   scelti.sort((a, b) => (ultimo.get(a.id) || 0) - (ultimo.get(b.id) || 0));
   return scelti;
 }

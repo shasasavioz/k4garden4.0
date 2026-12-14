@@ -1,0 +1,33 @@
+name: Rifai le schede bulgare
+
+on:
+  workflow_dispatch:
+    inputs:
+      taxa:
+        description: 'Codici COL separati da virgola (vuoto = tutte le schede con testo dalla flora bulgara)'
+        required: false
+        default: ''
+
+jobs:
+  rifai:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Scarica il codice
+        uses: actions/checkout@v4
+
+      - name: Prepara Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Installa le dipendenze
+        run: npm install --no-audit --no-fund
+
+      - name: Rifai testi e caratteri
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          APP_BASE_URL: ${{ secrets.APP_BASE_URL }}
+          TARGET_TAXA: ${{ github.event.inputs.taxa }}
+        run: node scripts/rifai-bulgaria.js

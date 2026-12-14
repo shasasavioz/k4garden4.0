@@ -12,6 +12,7 @@ import { cercaTela } from '../../../lib/tela';
 import { cercaBhl } from '../../../lib/bhl';
 import { cercaChiaviBhl } from '../../../lib/bhlChiavi';
 import { cercaFloraBulgaria } from '../../../lib/floraBulgaria';
+import { cercaIpni } from '../../../lib/ipni';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -23,6 +24,8 @@ const FONTI = [
   // chiavi dicotomiche di BHL lette a ritroso: usa l'AI (costo), quindi solo se richiesta (&fonte=chiavi): lo fa il lavoro notturno
   // flora bulgara (Stoyanov et al. 2021) letta dalla tabella flora_bulgaria: veloce, nessun costo
   { nome: 'FLORA_BG', chiave: 'bg', cerca: (nome, autore, rango, sinonimi) => cercaFloraBulgaria(nome, rango, sinonimi) },
+  // protologo (citazione originale) secondo IPNI, letto in BHL se IPNI da' il collegamento: lo chiama il lavoro notturno (&fonte=ipni)
+  { nome: 'IPNI', chiave: 'ipni', soloEsplicita: true, cerca: (nome, autore, rango) => cercaIpni(nome, rango) },
   { nome: 'BHL-CHIAVE', chiave: 'chiavi', soloEsplicita: true, cerca: (nome, autore, rango, sinonimi) => cercaChiaviBhl(nome, rango, sinonimi) },
   { nome: 'TELA', chiave: 'tela', cerca: (nome, autore, rango) => cercaTela(nome, rango) }, // Description de Coste (pubblico dominio, in francese)
   // BHL: flore antiche fino al 1929. Cerca da solo anche sotto alcuni sinonimi; per questo parte solo se richiesta (&fonte=bhl), non nelle ricerche normali
@@ -48,7 +51,7 @@ const FONTI = [
 const VERSIONE_RICERCA = 'v5'; // v4: BHL legge piu' pagine per volume (v5: chiavi senza limite d'anno, nome in qualunque punto della riga; BHL senza limite del 1929)
 // quanto vale il segnaposto «nessun testo» per fonte: BHL e Plazi cambiano poco (si ricontrolla solo quando cambia la versione della ricerca o ogni 6 mesi);
 // WFO e Tela possono aggiungere pagine, e Tela era in manutenzione
-const GIORNI_SEGNAPOSTO = { FLORA_BG: 30, 'BHL-CHIAVE': 180, BHL: 180, PLAZI: 90, WFO: 30, TELA: 7 };
+const GIORNI_SEGNAPOSTO = { IPNI: 60, FLORA_BG: 30, 'BHL-CHIAVE': 180, BHL: 180, PLAZI: 90, WFO: 30, TELA: 7 };
 const MOTIVO_NESSUNO = 'nessun_testo_' + VERSIONE_RICERCA;
 function segnapostoScaduto(r) {
   if (r.doc_id !== '__nessuno__') return false;

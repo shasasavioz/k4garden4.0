@@ -25,7 +25,7 @@ const FONTI = [
   // flora bulgara (Stoyanov et al. 2021) letta dalla tabella flora_bulgaria: veloce, nessun costo
   { nome: 'FLORA_BG', chiave: 'bg', cerca: (nome, autore, rango, sinonimi) => cercaFloraBulgaria(nome, rango, sinonimi) },
   // protologo (citazione originale) secondo IPNI, letto in BHL se IPNI da' il collegamento: lo chiama il lavoro notturno (&fonte=ipni)
-  { nome: 'IPNI', chiave: 'ipni', soloEsplicita: true, cerca: (nome, autore, rango) => cercaIpni(nome, rango) },
+  { nome: 'IPNI', chiave: 'ipni', soloEsplicita: true, cerca: (nome, autore, rango) => cercaIpni(nome, rango, autore) },
   { nome: 'BHL-CHIAVE', chiave: 'chiavi', soloEsplicita: true, cerca: (nome, autore, rango, sinonimi) => cercaChiaviBhl(nome, rango, sinonimi) },
   { nome: 'TELA', chiave: 'tela', cerca: (nome, autore, rango) => cercaTela(nome, rango) }, // Description de Coste (pubblico dominio, in francese)
   // BHL: flore antiche fino al 1929. Cerca da solo anche sotto alcuni sinonimi; per questo parte solo se richiesta (&fonte=bhl), non nelle ricerche normali

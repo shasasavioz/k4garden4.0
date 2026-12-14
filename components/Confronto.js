@@ -142,7 +142,16 @@ function Cella({ lista }) {
           ) : null}
           <div className="min-w-0 break-words text-xs">
             <p>{c.dettaglio}</p>
-            <p className="mt-0.5 text-[10px] text-gray-500">«{c.citazione}» — {c.fonte}</p>
+            <p className="mt-0.5 text-[10px] text-gray-500">
+              «{c.citazione}» —{' '}
+              {/^https?:\/\//.test(String(c.fonti_testi?.url || '')) ? (
+                <a href={c.fonti_testi.url} target="_blank" rel="noopener noreferrer" className="text-blue-700 underline hover:text-blue-900">
+                  {c.fonte}
+                </a>
+              ) : (
+                c.fonte
+              )}
+            </p>
           </div>
         </div>
       ))}

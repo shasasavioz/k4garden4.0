@@ -23,13 +23,19 @@ const infra = (rango, nome) => {
   const p = String(nome || '').trim().split(/\s+/);
   return p.length >= 3 && p[2].toLowerCase() !== p[1].toLowerCase();
 };
+// un NOME infraspecifico (3 parole, la terza diversa dalla seconda) cercato in PLAZI/WFO darebbe il testo della SPECIE di un altro binomio (es. Alyssum montanum macrocarpum -> A. montanum): vietato, qualunque sia il rango scritto
+const infraNome = (nome) => {
+  const p = String(nome || '').trim().split(/\s+/);
+  if (p.length >= 2 && /^[x×]$/i.test(p[1])) return p.length >= 5; // ibridi: «Salix × rubens» e' una specie
+  return p.length >= 3 && p[2].toLowerCase() !== p[1].toLowerCase();
+};
 const soloSpecie = (n) => ({ documenti: [], log: [n + ': fonte a livello di specie, non usata per sottospecie/varieta\''], riuscita: true });
 
 // Ogni fonte: nome nella tabella + funzione di ricerca. Aggiungere una fonte = aggiungere una riga qui.
 const FONTI = [
   // PLAZI e WFO cercano per binomio (specie): per sottospecie e varieta' darebbero il testo della SPECIE, vietato -> nessun testo
-  { nome: 'PLAZI', chiave: 'plazi', cerca: (nome, autore, rango) => (infra(rango, nome) ? soloSpecie('PLAZI') : cercaPlazi(nome)) },
-  { nome: 'WFO', chiave: 'wfo', cerca: (nome, autore, rango) => (infra(rango, nome) ? soloSpecie('WFO') : cercaWfo(nome, autore)) },
+  { nome: 'PLAZI', chiave: 'plazi', cerca: (nome, autore, rango) => (infra(rango, nome) || infraNome(nome) ? soloSpecie('PLAZI') : cercaPlazi(nome)) },
+  { nome: 'WFO', chiave: 'wfo', cerca: (nome, autore, rango) => (infra(rango, nome) || infraNome(nome) ? soloSpecie('WFO') : cercaWfo(nome, autore)) },
   // chiavi dicotomiche di BHL lette a ritroso: usa l'AI (costo), quindi solo se richiesta (&fonte=chiavi): lo fa il lavoro notturno
   // flora bulgara (Stoyanov et al. 2021) letta dalla tabella flora_bulgaria: veloce, nessun costo
   { nome: 'FLORA_BG', chiave: 'bg', cerca: (nome, autore, rango, sinonimi) => cercaFloraBulgaria(nome, rango, sinonimi) },

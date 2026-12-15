@@ -17,14 +17,19 @@ import { cercaIpni } from '../../../lib/ipni';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
-const infra = (rango) => ['SUBSPECIES', 'VARIETY'].includes(String(rango || '').toUpperCase());
+// sottospecie/varieta' VERA: tre parole col secondo e il terzo diversi. L'autonimo ("Hedera helix" rango SUBSPECIES, o "Hedera helix helix") e' la specie stessa: i testi della specie valgono.
+const infra = (rango, nome) => {
+  if (!['SUBSPECIES', 'VARIETY'].includes(String(rango || '').toUpperCase())) return false;
+  const p = String(nome || '').trim().split(/\s+/);
+  return p.length >= 3 && p[2].toLowerCase() !== p[1].toLowerCase();
+};
 const soloSpecie = (n) => ({ documenti: [], log: [n + ': fonte a livello di specie, non usata per sottospecie/varieta\''], riuscita: true });
 
 // Ogni fonte: nome nella tabella + funzione di ricerca. Aggiungere una fonte = aggiungere una riga qui.
 const FONTI = [
   // PLAZI e WFO cercano per binomio (specie): per sottospecie e varieta' darebbero il testo della SPECIE, vietato -> nessun testo
-  { nome: 'PLAZI', chiave: 'plazi', cerca: (nome, autore, rango) => (infra(rango) ? soloSpecie('PLAZI') : cercaPlazi(nome)) },
-  { nome: 'WFO', chiave: 'wfo', cerca: (nome, autore, rango) => (infra(rango) ? soloSpecie('WFO') : cercaWfo(nome, autore)) },
+  { nome: 'PLAZI', chiave: 'plazi', cerca: (nome, autore, rango) => (infra(rango, nome) ? soloSpecie('PLAZI') : cercaPlazi(nome)) },
+  { nome: 'WFO', chiave: 'wfo', cerca: (nome, autore, rango) => (infra(rango, nome) ? soloSpecie('WFO') : cercaWfo(nome, autore)) },
   // chiavi dicotomiche di BHL lette a ritroso: usa l'AI (costo), quindi solo se richiesta (&fonte=chiavi): lo fa il lavoro notturno
   // flora bulgara (Stoyanov et al. 2021) letta dalla tabella flora_bulgaria: veloce, nessun costo
   { nome: 'FLORA_BG', chiave: 'bg', cerca: (nome, autore, rango, sinonimi) => cercaFloraBulgaria(nome, rango, sinonimi) },
@@ -219,7 +224,7 @@ async function cercaSottoSinonimo(taxon, nome, rifai, soloFonte) {
 
     let esito;
     try {
-      esito = ['plazi', 'wfo'].includes(fonte.chiave) && infra(taxon.rango)
+      esito = ['plazi', 'wfo'].includes(fonte.chiave) && infra(taxon.rango, taxon.nome_accettato)
         ? soloSpecie(fonte.nome) // scheda di sottospecie/varieta': niente testi di specie nemmeno sotto i sinonimi
         : await fonte.cerca(sin.nome, sin.autore, sin.rango);
     } catch (e) {

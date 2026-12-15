@@ -4,8 +4,6 @@ import { useMemo, useState } from 'react';
 
 // ====== TESTI (si modificano qui, sono tutti scritti a mano: niente AI) ======
 
-const CREDITI = 'K4Garden 4.0 — schede delle piante curate da un curatore di giardino botanico. Versione 4.0.';
-
 const FONTI_INFO = [
   ['COL XR (Catalogue of Life, via GBIF)', 'decide il nome accettato, i sinonimi, la famiglia: ha sempre l’ultima parola.'],
   ['Plazi / Flora Europaea', 'trattamenti botanici pubblicati (descrizioni delle specie).'],
@@ -121,12 +119,17 @@ const pulisci = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[
 
 export function PannelloInfo({ onChiudi }) {
   return (
-    <Finestra titolo="Informazioni sull’App" onChiudi={onChiudi}>
-      <p>{CREDITI}</p>
+    <Finestra titolo="Informazioni su K4Garden" onChiudi={onChiudi}>
+      <p className="text-green-900">Chiavi tassonomiche per giardini ed orti botanici</p>
       <p className="mt-3">
-        Ogni scheda riporta i caratteri della pianta con il disegnino, la frase in italiano, la citazione originale e la fonte. Il nome accettato lo decide
-        sempre COL XR; i dati delle sottospecie non si mescolano mai con quelli della specie.
+        K4Garden è un’applicazione ideata nel 2026 da Savioz Shasa, giardiniere del Giardino Botanico Alpino Paradisia (Valnontey, Cogne), per supportare
+        giardinieri e curatori botanici nella determinazione critica delle collezioni viventi.
       </p>
+      <p className="mt-3">
+        L’app consulta ed incrocia dati provenienti da database botanici ufficiali (COL XR, GBIF, WFO, WCVP, IPNI, BHL e altre flore digitali), ma è un
+        progetto indipendente: non è affiliata, appoggiata né sponsorizzata da nessuno di questi enti.
+      </p>
+      <p className="mt-3">Il nome accettato lo decide sempre COL XR; i dati delle sottospecie non si mescolano mai con quelli della specie.</p>
       <h3 className="mt-4 font-semibold">Fonti usate</h3>
       <ul className="mt-1 list-disc space-y-1 pl-5">
         {FONTI_INFO.map(([n, d]) => (
@@ -135,7 +138,14 @@ export function PannelloInfo({ onChiudi }) {
           </li>
         ))}
       </ul>
-      <p className="mt-4 text-xs text-gray-500">
+      <p className="mt-4 rounded border border-gray-200 bg-gray-50 p-3 text-xs text-gray-700">
+        Nota: K4Garden è progettato per specie botaniche spontanee, non per cultivar orticole.
+        <br />
+        L’elaborazione può richiedere alcuni secondi per consentire all’AI di tradurre e ordinare i testi delle fonti.
+        <br />
+        L’intelligenza artificiale può commettere errori: verificare sempre i caratteri diagnostici sulle flore ufficiali.
+      </p>
+      <p className="mt-3 text-xs text-gray-500">
         Per le opere ancora protette da diritto d’autore l’App usa solo i fatti scientifici (misure, forme, colori) e mostra citazioni brevi, mai il testo intero.
         Per segnalare errori usa il pulsante Feedback.
       </p>

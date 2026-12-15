@@ -128,21 +128,21 @@ export default function Caratteri({ colKey, sinonimiDaCercare = [] }) {
   return (
     <>
     {avanzamento && <p className="mt-4 text-sm text-gray-500">{avanzamento}</p>}
-    <ul className="mt-4 grid gap-3 sm:grid-cols-2">
+    <ul className="mt-4 grid grid-cols-2 gap-2 sm:gap-3">
       {lista.map((c, i) => (
-        <li key={i} className="flex gap-3 rounded border border-gray-200 bg-white p-3">
+        <li key={i} className="flex min-w-0 flex-col gap-2 rounded border border-gray-200 bg-white p-2 sm:flex-row sm:gap-3 sm:p-3">
           {c.svg ? (
             <div className="flex shrink-0 gap-1">
-              <div className="h-16 w-16 shrink-0 rounded border border-gray-200 bg-white" dangerouslySetInnerHTML={{ __html: c.svg }} />
-              {c.svg2 && <div className="h-16 w-16 shrink-0 rounded border border-gray-200 bg-white" dangerouslySetInnerHTML={{ __html: c.svg2 }} />}
+              <div className="h-14 w-14 shrink-0 rounded border border-gray-200 bg-white sm:h-16 sm:w-16" dangerouslySetInnerHTML={{ __html: c.svg }} />
+              {c.svg2 && <div className="h-14 w-14 shrink-0 rounded border border-gray-200 bg-white sm:h-16 sm:w-16" dangerouslySetInnerHTML={{ __html: c.svg2 }} />}
             </div>
           ) : (
-            <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded border border-dashed border-gray-300 text-[10px] text-gray-400">
+            <div className="flex h-14 w-14 shrink-0 items-center sm:h-16 sm:w-16 justify-center rounded border border-dashed border-gray-300 text-[10px] text-gray-400">
               {c.chiave ? 'da disegnare' : ''}
             </div>
           )}
-          <div className="text-sm">
-            <div className="text-xs uppercase tracking-wide text-gray-500">{c.organo}</div>
+          <div className="min-w-0 break-words text-xs sm:text-sm">
+            <div className="text-[10px] uppercase tracking-wide text-gray-500">{c.organo}</div>
             <div>{c.dettaglio}</div>
             <div className="mt-1 text-xs text-gray-500">
               «{c.citazione}» —{' '}

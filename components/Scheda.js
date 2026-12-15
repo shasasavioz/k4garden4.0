@@ -126,11 +126,11 @@ export default function Scheda({ t, apertaSubito, onElenco, onCompara, seleziona
       )}
       {sinonimi.length > 0 && (
         <details className="mt-2 text-sm text-gray-700">
-          <summary className="cursor-pointer">{tr('sc_sinonimi', { n: sinonimi.length })}</summary>
+          <summary className="cursor-pointer">{tr(sinonimi.every((x) => x.fonte === 'GBIF Backbone') ? 'sc_sinonimi_bb' : 'sc_sinonimi', { n: sinonimi.length })}</summary>
           <ul className="mt-1 list-disc pl-5">
             {sinonimi.map((x) => (
               <li key={x.nomeCompleto}>
-                <span className="italic">{x.nome}</span> {x.autore}
+                <span className="italic">{x.nome || x.nomeCompleto}</span> {x.autore}
                 <span className="text-gray-500">{etichettaStato(x)}</span>
               </li>
             ))}

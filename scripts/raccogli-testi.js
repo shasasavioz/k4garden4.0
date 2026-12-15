@@ -147,10 +147,16 @@ async function main() {
     if (errori) rapporto.errori++;
     console.log(t.nome_accettato + ' (' + t.col_key + '): nuovi testi approvati ' + nuovi + (errori ? ', con ' + errori + ' avvisi' : ''));
     // ancora niente (nemmeno da prima): si segna dove cercare a mano il testo originale (protologo) secondo IPNI
+    if (nuovi > 0 || (await haTestiApprovati(t.id))) {
+      try { await sb.from('da_fare_a_mano').delete().eq('taxon_id', t.id); } catch (e) { /* niente */ }
+    }
     if (nuovi === 0 && !(await haTestiApprovati(t.id))) {
       const ipni = citazioneDaApp || (await citazioneIpni(t.nome_accettato));
       console.log('    DA FARE A MANO: ' + ipni);
       daFareAMano.push(t.nome_accettato + ' (' + t.col_key + '): ' + ipni);
+      try {
+        await sb.from('da_fare_a_mano').upsert({ taxon_id: t.id, col_key: t.col_key, nome: t.nome_accettato, citazione: ipni, aggiornato: new Date().toISOString() }, { onConflict: 'taxon_id' });
+      } catch (e) { /* la tabella e' un di piu': il riepilogo resta */ }
       await pausa(800);
     }
   }

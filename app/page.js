@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Confronto, { ScegliDue } from '../components/Confronto';
 import Scheda, { SCHEDE_SUBITO } from '../components/Scheda';
 import Elenco from '../components/Elenco';
+import InstallaApp from '../components/InstallaApp';
 
 export default function Home() {
   const [nome, setNome] = useState('');
@@ -102,6 +103,7 @@ export default function Home() {
   return (
     <main className="mx-auto max-w-2xl p-6">
       <h1 className="text-3xl font-semibold">K4Garden 4.0</h1>
+      <InstallaApp />
       <p className="mt-1 text-sm text-gray-600">Scrivi il nome di una pianta: COL XR decide il nome accettato.</p>
 
       <form onSubmit={inviaForm} className="mt-6 flex gap-2">

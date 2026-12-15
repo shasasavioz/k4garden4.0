@@ -1,9 +1,11 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useLingua } from '../lib/i18n';
 
 // Caratteri di un taxon, letti dal database (se mancano, si preparano la prima volta: ci vuole qualche secondo).
 export default function Caratteri({ colKey, sinonimiDaCercare = [] }) {
+  const { tr } = useLingua();
   const [stato, setStato] = useState('carico'); // carico | fatto | vuoto | errore
   const [lista, setLista] = useState([]);
   const [messaggio, setMessaggio] = useState('');
@@ -31,7 +33,7 @@ export default function Caratteri({ colKey, sinonimiDaCercare = [] }) {
         if (r.status === 409) {
           // nessun testo sotto il nome accettato: si prova ancora sotto i sinonimi
           setStato('vuoto');
-          setMessaggio('Non ho ancora trovato fonti con una descrizione di questo taxon.');
+          setMessaggio(tr('ca_nessuna_fonte'));
         } else if (d.errore) {
           setStato('errore');
           setMessaggio(d.errore);
@@ -39,7 +41,7 @@ export default function Caratteri({ colKey, sinonimiDaCercare = [] }) {
         } else {
           setLista(d.caratteri || []);
           setStato((d.caratteri || []).length ? 'fatto' : 'vuoto');
-          if (!(d.caratteri || []).length) setMessaggio('Nessun carattere verificato per ora.');
+          if (!(d.caratteri || []).length) setMessaggio(tr('ca_nessun_car'));
         }
 
         // la scheda ha già 8 caratteri (il massimo): non c'è niente da aggiungere, si evitano tutte le ricerche
@@ -51,7 +53,7 @@ export default function Caratteri({ colKey, sinonimiDaCercare = [] }) {
         // Ogni volta che una ricerca porta testi nuovi, i caratteri si rifanno SUBITO e compaiono; appena sono 8 ci si ferma.
         let quanti = (d.caratteri || []).length;
         async function aggiorna() {
-          setAvanzamento('Trovato qualcosa di nuovo: aggiorno i caratteri…');
+          setAvanzamento(tr('ca_nuovo'));
           try {
             const r2 = await fetch('/api/caratteri?col=' + encodeURIComponent(colKey) + '&rifai=1');
             const d2 = await r2.json();
@@ -70,7 +72,7 @@ export default function Caratteri({ colKey, sinonimiDaCercare = [] }) {
           if (annullato) return;
           let nuovi = 0;
           try {
-            setAvanzamento('Cerco in ' + (fonteExtra === 'tela' ? 'Tela Botanica' : 'Biodiversity Heritage Library') + '…');
+            setAvanzamento(tr('ca_cerco_in', { fonte: fonteExtra === 'tela' ? 'Tela Botanica' : 'Biodiversity Heritage Library' }));
             const rt = await fetch('/api/fonti?col=' + encodeURIComponent(colKey) + '&fonte=' + fonteExtra);
             const dt = await rt.json();
             nuovi = dt.nuoviApprovati || 0;
@@ -87,7 +89,7 @@ export default function Caratteri({ colKey, sinonimiDaCercare = [] }) {
         // poi si cerca anche sotto i sinonimi (secondo COL XR): i testi finiscono nella scheda del nome accettato
         for (let i = 0; i < sinonimiDaCercare.length; i++) {
           if (annullato) return;
-          setAvanzamento('Cerco anche sotto i sinonimi (' + (i + 1) + '/' + sinonimiDaCercare.length + ')…');
+          setAvanzamento(tr('ca_sin', { i: i + 1, n: sinonimiDaCercare.length }));
           let nuovi = 0;
           try {
             const rs = await fetch('/api/fonti?col=' + encodeURIComponent(colKey) + '&sinonimo=' + encodeURIComponent(sinonimiDaCercare[i]));
@@ -106,7 +108,7 @@ export default function Caratteri({ colKey, sinonimiDaCercare = [] }) {
       } catch (e) {
         if (!annullato) {
           setStato('errore');
-          setMessaggio('Non riesco a leggere i caratteri.');
+          setMessaggio(tr('ca_err'));
         }
       }
     }
@@ -116,7 +118,12 @@ export default function Caratteri({ colKey, sinonimiDaCercare = [] }) {
     };
   }, [colKey]);
 
-  if (stato === 'carico') return <p className="mt-4 text-sm text-gray-500">Preparo i caratteri… (la prima volta ci vuole qualche secondo)</p>;
+  const etichettaOrgano = (o) => {
+    const k = 'o_' + String(o || '').toLowerCase();
+    const v = tr(k);
+    return v === k ? o : v;
+  };
+  if (stato === 'carico') return <p className="mt-4 text-sm text-gray-500">{tr('ca_prep')}</p>;
   if (stato !== 'fatto')
     return (
       <div className="mt-4 text-sm text-gray-600">
@@ -138,11 +145,11 @@ export default function Caratteri({ colKey, sinonimiDaCercare = [] }) {
             </div>
           ) : (
             <div className="flex h-14 w-14 shrink-0 items-center sm:h-16 sm:w-16 justify-center rounded border border-dashed border-gray-300 text-[10px] text-gray-400">
-              {c.chiave ? 'da disegnare' : ''}
+              {c.chiave ? tr('ca_da_disegnare') : ''}
             </div>
           )}
           <div className="min-w-0 break-words text-xs sm:text-sm">
-            <div className="text-[10px] uppercase tracking-wide text-gray-500">{c.organo}</div>
+            <div className="text-[10px] uppercase tracking-wide text-gray-500">{etichettaOrgano(c.organo)}</div>
             <div>{c.dettaglio}</div>
             <div className="mt-1 text-xs text-gray-500">
               «{c.citazione}» —{' '}
@@ -156,7 +163,7 @@ export default function Caratteri({ colKey, sinonimiDaCercare = [] }) {
             </div>
             {curatore && (
               <div className="mt-1 break-all text-[10px] text-blue-700">
-                {c.chiave ? 'chiave: ' + c.chiave : 'nessun disegno: ' + c.perche}
+                {c.chiave ? tr('ca_chiave', { k: c.chiave }) : tr('ca_nessun_disegno', { k: c.perche })}
               </div>
             )}
           </div>

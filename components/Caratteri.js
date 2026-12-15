@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useLingua } from '../lib/i18n';
+import { useTraduzioni } from '../lib/useTraduzioni';
 
 // Caratteri di un taxon, letti dal database (se mancano, si preparano la prima volta: ci vuole qualche secondo).
 export default function Caratteri({ colKey, sinonimiDaCercare = [] }) {
@@ -11,6 +12,7 @@ export default function Caratteri({ colKey, sinonimiDaCercare = [] }) {
   const [messaggio, setMessaggio] = useState('');
   const [curatore, setCuratore] = useState(false);
   const [avanzamento, setAvanzamento] = useState('');
+  const dett = useTraduzioni(lista);
 
   useEffect(() => {
     setCuratore(new URLSearchParams(window.location.search).get('curatore') === '1');
@@ -150,7 +152,7 @@ export default function Caratteri({ colKey, sinonimiDaCercare = [] }) {
           )}
           <div className="min-w-0 break-words text-xs sm:text-sm">
             <div className="text-[10px] uppercase tracking-wide text-gray-500">{etichettaOrgano(c.organo)}</div>
-            <div>{c.dettaglio}</div>
+            <div>{dett(c)}</div>
             <div className="mt-1 text-xs text-gray-500">
               «{c.citazione}» —{' '}
               {/^https?:\/\//.test(String(c.fonti_testi?.url || '')) ? (

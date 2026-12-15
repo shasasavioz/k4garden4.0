@@ -1,9 +1,11 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useLingua } from '../lib/i18n';
 
 // Pulsante "Installa l'App": su Android/Chrome apre la finestra di installazione; su iPhone spiega i due passaggi.
 export default function InstallaApp() {
+  const { tr } = useLingua();
   const [evento, setEvento] = useState(null);
   const [installata, setInstallata] = useState(false);
   const [aiuto, setAiuto] = useState(false);
@@ -35,13 +37,11 @@ export default function InstallaApp() {
   return (
     <div className="mt-3">
       <button type="button" onClick={clic} className="rounded border border-green-800 px-3 py-1.5 text-sm text-green-900 hover:bg-green-50">
-        📲 Installa l&apos;App
+        📲 {tr('b_installa')}
       </button>
       {aiuto && (
         <p className="mt-2 rounded border border-gray-300 bg-gray-50 p-3 text-sm text-gray-700">
-          {iphone
-            ? 'Su iPhone: tocca il tasto Condividi (il quadrato con la freccia) in Safari, poi «Aggiungi alla schermata Home».'
-            : 'Dal menu del browser (i tre puntini) scegli «Installa app» oppure «Aggiungi a schermata Home».'}
+          {iphone ? tr('inst_iphone') : tr('inst_altro')}
         </p>
       )}
     </div>

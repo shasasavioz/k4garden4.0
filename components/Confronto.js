@@ -2,8 +2,9 @@
 // K4Garden 4.0 - "Compara": due taxa fianco a fianco. Solo dati delle schede (caratteri verificati, con fonte e disegno): nessun testo scritto dall'AI.
 // I caratteri della stessa cosa (stesso organo e stessa caratteristica, per esempio "foglia: peli stellati") stanno sulla stessa riga; i mancanti restano "non documentato".
 import { useEffect, useRef, useState } from 'react';
+import { useLingua, tt } from '../lib/i18n';
 
-const ORGANI = {
+const ORGANI_CHIAVI = {
   plant: 'Pianta', stem: 'Fusto', leaf: 'Foglia', leaflet: 'Fogliolina', stipule: 'Stipola', petiole: 'Picciolo', sheath: 'Guaina', ligule: 'Ligula',
   frond: 'Fronda', pinna: 'Pinna', rachis: 'Rachide', flower: 'Fiore', inflorescence: 'Infiorescenza', spikelet: 'Spighetta', floret: 'Fiorellino',
   bract: 'Brattea', involucre: 'Involucro', epicalyx: 'Calicetto', calyx: 'Calice', sepal: 'Sepalo', corolla: 'Corolla', petal: 'Petalo', spur: 'Sperone',
@@ -11,7 +12,7 @@ const ORGANI = {
   peduncle: 'Peduncolo', lemma: 'Lemma', palea: 'Palea', glume: 'Gluma', awn: 'Resta', fruit: 'Frutto', seed: 'Seme', cone: 'Cono', root: 'Radice',
   bulb: 'Bulbo', tuber: 'Tubero', rhizome: 'Rizoma', hair: 'Peli', bud: 'Gemma', scale: 'Squama', bark: 'Corteccia', spine: 'Spina', gland: 'Ghiandola',
 };
-const ORDINE = Object.keys(ORGANI);
+const ORDINE = Object.keys(ORGANI_CHIAVI);
 
 const MASSIMO_SINONIMI_COMPARA = 25; // la scheda aperta li cerca tutti; qui, con la persona che aspetta, i primi (il resto lo completa la scheda quando la apri)
 
@@ -33,7 +34,7 @@ async function caricaCaratteri(t, avanza = () => {}, consegna = () => {}) {
     }
   };
   const preparaCaratteri = async () => {
-    avanza('Preparo i caratteri di ' + nome + '…');
+    avanza(tt('cf_prep', { nome }));
     const r = await fetch('/api/caratteri?col=' + col + '&rifai=1');
     const d = await r.json();
     if (r.ok && (d.caratteri || []).length) {
@@ -50,19 +51,19 @@ async function caricaCaratteri(t, avanza = () => {}, consegna = () => {}) {
       dai(); // quelli della scheda, subito
     } else {
       // la specie non ha ancora la scheda: la ricerca parte adesso, e i caratteri si mostrano appena ci sono (senza aspettare tutte le fonti)
-      await passo('/api/fonti?col=' + col, 'Cerco le fonti di ' + nome + '…');
+      await passo('/api/fonti?col=' + col, tt('cf_fonti', { nome }));
       await preparaCaratteri();
       let nuovi = 0;
-      for (const fonte of ['tela', 'bhl']) nuovi += await passo('/api/fonti?col=' + col + '&fonte=' + fonte, 'Cerco altre fonti di ' + nome + ' (' + fonte + ')…');
+      for (const fonte of ['tela', 'bhl']) nuovi += await passo('/api/fonti?col=' + col + '&fonte=' + fonte, tt('cf_altre', { nome, fonte }));
       const sinonimi = (t.sinonimi || []).filter((x) => x.cercabile).map((x) => x.nome).slice(0, MASSIMO_SINONIMI_COMPARA);
       for (let k = 0; k < sinonimi.length; k++) {
-        nuovi += await passo('/api/fonti?col=' + col + '&sinonimo=' + encodeURIComponent(sinonimi[k]), 'Cerco ' + nome + ' sotto i sinonimi (' + (k + 1) + '/' + sinonimi.length + ')…');
+        nuovi += await passo('/api/fonti?col=' + col + '&sinonimo=' + encodeURIComponent(sinonimi[k]), tt('cf_sin', { nome, i: k + 1, n: sinonimi.length }));
       }
       if (nuovi > 0 || !caratteri.length) await preparaCaratteri();
     }
     // tutti gli altri caratteri che i testi salvati permettono (la scheda ne mostra 8): la prima volta ci vuole qualche secondo, poi sono salvati
     if (caratteri.length) {
-      avanza('Cerco tutti i caratteri di ' + nome + '…');
+      avanza(tt('cf_tutti', { nome }));
       try {
         const rt = await fetch('/api/caratteri?col=' + col + '&tutti=1');
         const dt = await rt.json();
@@ -72,16 +73,16 @@ async function caricaCaratteri(t, avanza = () => {}, consegna = () => {}) {
       }
     }
     avanza('');
-    dai(caratteri.length ? null : 'Non ho trovato fonti con una descrizione di questa specie.', true);
+    dai(caratteri.length ? null : tt('cf_nessuna_desc'), true);
   } catch (e) {
     avanza('');
-    dai('Non riesco a leggere i caratteri.', true);
+    dai(tt('ca_err'), true);
   }
 }
 
 const pulisci = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
-const ASPETTI = { colour: 'colore', size: 'dimensioni', hairs: 'peli', margin: 'margine e denti', count: 'numero', shape: 'forma' };
+const ASPETTI = { colour: 1, size: 1, hairs: 1, margin: 1, count: 1, shape: 1 }; // i nomi stanno nel dizionario (asp_...)
 
 // L'ASPETTO di un carattere (colore, dimensioni, peli, margine, numero, forma...): due specie si confrontano sullo stesso organo e lo stesso aspetto
 // ANCHE se i valori sono diversi (foglia ovata vs foglia ellittica = stessa riga: è proprio quello che si vuole confrontare).
@@ -129,7 +130,8 @@ function costruisciRighe(listaA, listaB) {
 }
 
 function Cella({ lista }) {
-  if (!lista.length) return <p className="text-xs italic text-gray-400">non documentato</p>;
+  const { tr } = useLingua();
+  if (!lista.length) return <p className="text-xs italic text-gray-400">{tr('cf_non_doc')}</p>;
   return (
     <div className="space-y-2">
       {lista.map((c, i) => (
@@ -160,6 +162,7 @@ function Cella({ lista }) {
 }
 
 function Testata({ t }) {
+  const { tr } = useLingua();
   const m = String(t.nomeLatino || '').match(/^(\S+ \S+) (subsp\.|var\.|f\.) (\S+)$/);
   return (
     <div className="min-w-0">
@@ -179,7 +182,7 @@ function Testata({ t }) {
       </p>
       {(t.sinonimi || []).length > 0 && (
         <p className="mt-1 text-[11px] text-gray-600">
-          <strong>Sinonimi:</strong> {t.sinonimi.slice(0, 8).map((s) => s.nome).join('; ')}
+          <strong>{tr('cf_sinonimi')}</strong> {t.sinonimi.slice(0, 8).map((s) => s.nome).join('; ')}
           {t.sinonimi.length > 8 ? ' …' : ''}
         </p>
       )}
@@ -188,6 +191,8 @@ function Testata({ t }) {
 }
 
 export default function Confronto({ a, b, onChiudi }) {
+  const { tr } = useLingua();
+  const organoNome = (o) => { const k = 'o_' + o; const v = tr(k); return v === k ? o : v; };
   const vuoto = { caratteri: [], nota: null, finito: false };
   const [lati, setLati] = useState({ a: vuoto, b: vuoto });
   const [avanzamento, setAvanzamento] = useState({ a: '', b: '' });
@@ -215,9 +220,9 @@ export default function Confronto({ a, b, onChiudi }) {
       <div className="mx-auto max-w-3xl p-4">
         <div className="flex items-center justify-between">
           <button type="button" onClick={onChiudi} className="rounded border border-gray-400 px-3 py-1 text-sm text-gray-700">
-            ← Indietro
+            {tr('indietro')}
           </button>
-          <h2 className="text-sm font-semibold text-green-800">Compara due specie</h2>
+          <h2 className="text-sm font-semibold text-green-800">{tr('compara_due')}</h2>
         </div>
 
         <div className="sticky top-0 z-10 mt-4 grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2 border-b border-gray-300 bg-white pb-2 pt-2">
@@ -227,29 +232,29 @@ export default function Confronto({ a, b, onChiudi }) {
 
         {!finito && (
           <div className="mt-3 rounded border border-blue-200 bg-blue-50 p-2 text-xs text-blue-900">
-            <p>Cerco i caratteri… i risultati compaiono man mano che arrivano.</p>
-            {avanzamento.a && <p className="mt-1">Prima specie: {avanzamento.a}</p>}
-            {avanzamento.b && <p className="mt-1">Seconda specie: {avanzamento.b}</p>}
+            <p>{tr('cf_cerco')}</p>
+            {avanzamento.a && <p className="mt-1">{tr('cf_prima')}: {avanzamento.a}</p>}
+            {avanzamento.b && <p className="mt-1">{tr('cf_seconda')}: {avanzamento.b}</p>}
           </div>
         )}
 
         <div className="mt-3 space-y-2">
           {(lati.a.nota || lati.b.nota) && (
             <p className="rounded border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900">
-              {lati.a.nota && <span>Prima specie: {lati.a.nota} </span>}
-              {lati.b.nota && <span>Seconda specie: {lati.b.nota}</span>}
+              {lati.a.nota && <span>{tr('cf_prima')}: {lati.a.nota} </span>}
+              {lati.b.nota && <span>{tr('cf_seconda')}: {lati.b.nota}</span>}
             </p>
           )}
           {insieme > 0 && (
             <p className="text-xs text-gray-600">
-              {insieme} {insieme === 1 ? 'aspetto confrontabile' : 'aspetti confrontabili'} (stesso organo e stesso aspetto nelle due specie, anche con valori diversi).
+              {(insieme === 1 ? tr('cf_asp1', { n: insieme }) : tr('cf_aspn', { n: insieme })) + tr('cf_asp_nota')}
             </p>
           )}
           {righe.map((r) => (
             <div key={r.k} className="rounded border border-green-700 bg-green-50 p-2">
               <p className="mb-1 text-[10px] uppercase tracking-wide text-gray-500">
-                {ORGANI[r.organo] || r.organo}
-                {ASPETTI[r.aspetto] ? ' · ' + ASPETTI[r.aspetto] : ''}
+                {organoNome(r.organo)}
+                {ASPETTI[r.aspetto] ? ' · ' + tr('asp_' + r.aspetto) : ''}
               </p>
               <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2">
                 <div className="min-w-0 rounded border-t-4 border-green-700 bg-white p-2"><Cella lista={r.a} /></div>
@@ -257,13 +262,13 @@ export default function Confronto({ a, b, onChiudi }) {
               </div>
             </div>
           ))}
-          {finito && insieme === 0 && <p className="text-sm italic text-gray-500">Per ora le due specie non hanno nessun aspetto in comune da confrontare.</p>}
+          {finito && insieme === 0 && <p className="text-sm italic text-gray-500">{tr('cf_nessun_comune')}</p>}
           {finito && soloUna > 0 && (
             <p className="pt-1 text-[10px] text-gray-500">
-              Altri {soloUna} {soloUna === 1 ? 'aspetto è presente' : 'aspetti sono presenti'} in una sola specie e non {soloUna === 1 ? 'viene mostrato' : 'vengono mostrati'}: manca un dato da confrontare.
+              {soloUna === 1 ? tr('cf_solo1') : tr('cf_solon', { n: soloUna })}
             </p>
           )}
-          <p className="pt-2 text-[10px] text-gray-500">Solo dati delle schede, con la loro fonte: nessun testo scritto dall&apos;AI.</p>
+          <p className="pt-2 text-[10px] text-gray-500">{tr('cf_nota_ai')}</p>
         </div>
       </div>
     </div>
@@ -272,6 +277,7 @@ export default function Confronto({ a, b, onChiudi }) {
 
 // Una barra di ricerca a tendina per scegliere una specie (nome e AUTORE, con subsp. e var.: due omonimi con autori diversi si distinguono)
 function BarraSpecie({ etichetta, valore, onScelta }) {
+  const { tr } = useLingua();
   const [testo, setTesto] = useState(valore ? valore.nome + (valore.autore ? ' ' + valore.autore : '') : '');
   const [lista, setLista] = useState([]);
   const [aperta, setAperta] = useState(false);
@@ -317,10 +323,10 @@ function BarraSpecie({ etichetta, valore, onScelta }) {
           onScelta(null);
         }}
         onFocus={() => lista.length > 0 && setAperta(true)}
-        placeholder="Scrivi un nome (anche un sinonimo)"
+        placeholder={tr('cf_ph')}
         className="mt-1 w-full rounded border border-gray-300 px-3 py-2 text-sm"
       />
-      {valore && <p className="mt-1 pl-1 text-[11px] text-green-800">Scelta: {valore.nome} {valore.autore}</p>}
+      {valore && <p className="mt-1 pl-1 text-[11px] text-green-800">{tr('cf_scelta', { nome: valore.nome + ' ' + valore.autore })}</p>}
       {aperta && lista.length > 0 && (
         <ul className="absolute z-50 mt-1 max-h-64 w-full overflow-y-auto rounded border border-green-700 bg-white shadow">
           {lista.map((x) => (
@@ -351,6 +357,7 @@ function BarraSpecie({ etichetta, valore, onScelta }) {
 
 // La pagina "Compara due specie" con le due barre: poi risolve i due nomi nel taxon accettato (decide COL XR) e apre il confronto.
 export function ScegliDue({ onConfronta, onChiudi }) {
+  const { tr } = useLingua();
   const [a, setA] = useState(null);
   const [b, setB] = useState(null);
   const [stato, setStato] = useState('');
@@ -363,17 +370,17 @@ export function ScegliDue({ onConfronta, onChiudi }) {
   }
 
   async function confronta() {
-    setStato('Cerco le due specie…');
+    setStato(tr('cf_cerco_due'));
     try {
       const [x, y] = await Promise.all([risolvi(a), risolvi(b)]);
       if (!x || !y) {
-        setStato('COL XR non ha trovato ' + (!x ? '«' + a.nome + '»' : '«' + b.nome + '»') + '.');
+        setStato(tr('cf_non_trovato', { nome: !x ? a.nome : b.nome }));
         return;
       }
       setStato('');
       onConfronta(x, y);
     } catch (e) {
-      setStato('Non riesco a contattare il server.');
+      setStato(tr('err_server'));
     }
   }
 
@@ -382,14 +389,14 @@ export function ScegliDue({ onConfronta, onChiudi }) {
       <div className="mx-auto max-w-3xl p-4">
         <div className="flex items-center justify-between">
           <button type="button" onClick={onChiudi} className="rounded border border-gray-400 px-3 py-1 text-sm text-gray-700">
-            ← Indietro
+            {tr('indietro')}
           </button>
-          <h2 className="text-sm font-semibold text-green-800">Compara due specie</h2>
+          <h2 className="text-sm font-semibold text-green-800">{tr('compara_due')}</h2>
         </div>
-        <p className="mt-3 text-xs text-gray-600">Scegli due specie dalla tendina. Se scrivi un sinonimo, si confronta la specie con il nome attuale (decide COL XR).</p>
+        <p className="mt-3 text-xs text-gray-600">{tr('cf_scegli_due')}</p>
         <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <BarraSpecie etichetta="Prima specie" valore={a} onScelta={setA} />
-          <BarraSpecie etichetta="Seconda specie" valore={b} onScelta={setB} />
+          <BarraSpecie etichetta={tr('cf_prima')} valore={a} onScelta={setA} />
+          <BarraSpecie etichetta={tr('cf_seconda')} valore={b} onScelta={setB} />
         </div>
         <button
           type="button"
@@ -397,7 +404,7 @@ export function ScegliDue({ onConfronta, onChiudi }) {
           onClick={confronta}
           className="mt-4 rounded bg-green-800 px-5 py-2 text-sm font-semibold text-white disabled:opacity-40"
         >
-          Confronta
+          {tr('confronta')}
         </button>
         {stato && <p className="mt-3 text-xs text-gray-600">{stato}</p>}
       </div>

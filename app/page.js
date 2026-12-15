@@ -103,7 +103,7 @@ export default function Home() {
   }
 
   return (
-    <div style={{ backgroundImage: "linear-gradient(to bottom, rgba(255,255,255,0) 0, rgba(255,255,255,0) 330px, #ffffff 470px), url('/sfondo-paradisea.svg')", backgroundRepeat: 'no-repeat', backgroundSize: '100% 470px, 100% 470px', backgroundPosition: 'top', minHeight: '100vh' }}>
+    <div style={{ backgroundImage: "linear-gradient(to bottom, rgba(255,255,255,0.3) 0, rgba(255,255,255,0.3) 300px, #ffffff 640px), url('/sfondo-paradisea.svg')", backgroundRepeat: 'no-repeat', backgroundSize: '100% 640px, auto 640px', backgroundPosition: 'top, center top', minHeight: '100vh' }}>
     <main className="mx-auto max-w-2xl p-6">
       <h1 className="text-3xl font-semibold">K4Garden 4.0</h1>
       <PulsantiHome />

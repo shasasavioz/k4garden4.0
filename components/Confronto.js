@@ -3,6 +3,7 @@
 // I caratteri della stessa cosa (stesso organo e stessa caratteristica, per esempio "foglia: peli stellati") stanno sulla stessa riga; i mancanti restano "non documentato".
 import { useEffect, useRef, useState } from 'react';
 import { useLingua, tt } from '../lib/i18n';
+import { useTraduzioni } from '../lib/useTraduzioni';
 
 const ORGANI_CHIAVI = {
   plant: 'Pianta', stem: 'Fusto', leaf: 'Foglia', leaflet: 'Fogliolina', stipule: 'Stipola', petiole: 'Picciolo', sheath: 'Guaina', ligule: 'Ligula',
@@ -131,6 +132,7 @@ function costruisciRighe(listaA, listaB) {
 
 function Cella({ lista }) {
   const { tr } = useLingua();
+  const dett = useTraduzioni(lista);
   if (!lista.length) return <p className="text-xs italic text-gray-400">{tr('cf_non_doc')}</p>;
   return (
     <div className="space-y-2">
@@ -143,7 +145,7 @@ function Cella({ lista }) {
             </div>
           ) : null}
           <div className="min-w-0 break-words text-xs">
-            <p>{c.dettaglio}</p>
+            <p>{dett(c)}</p>
             <p className="mt-0.5 text-[10px] text-gray-500">
               «{c.citazione}» —{' '}
               {/^https?:\/\//.test(String(c.fonti_testi?.url || '')) ? (

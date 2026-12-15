@@ -5,8 +5,10 @@ import Confronto, { ScegliDue } from '../components/Confronto';
 import Scheda, { SCHEDE_SUBITO } from '../components/Scheda';
 import Elenco from '../components/Elenco';
 import PulsantiHome from '../components/PulsantiHome';
+import { useLingua } from '../lib/i18n';
 
 export default function Home() {
+  const { tr, tj } = useLingua();
   const [nome, setNome] = useState('');
   const [stato, setStato] = useState('fermo'); // fermo | cerco | fatto | errore
   const [risposta, setRisposta] = useState(null);
@@ -25,7 +27,7 @@ export default function Home() {
       setSelezione(t);
     } else if (selezione.colKey && selezione.colKey === t.colKey) {
       // è la stessa specie (può comparire in due pagine): resta scelta, per toglierla c'è «annulla»
-      setAvvisoCompara('È la stessa specie già scelta (codice ' + t.colKey + '): premi «Compara» su un\'altra scheda.');
+      setAvvisoCompara(tr('stessa_specie', { codice: t.colKey }));
     } else {
       setAvvisoCompara('');
       setConfronto({ a: selezione, b: t });
@@ -95,16 +97,17 @@ export default function Home() {
       setRisposta(dati);
       setStato(dati.errore ? 'errore' : 'fatto');
     } catch (e) {
-      setRisposta({ errore: 'Non riesco a contattare il server.' });
+      setRisposta({ errore: tr('err_server') });
       setStato('errore');
     }
   }
 
   return (
+    <div style={{ backgroundImage: "linear-gradient(to bottom, rgba(255,255,255,0) 0, rgba(255,255,255,0) 330px, #ffffff 470px), url('/sfondo-paradisea.svg')", backgroundRepeat: 'no-repeat', backgroundSize: '100% 470px, 100% 470px', backgroundPosition: 'top', minHeight: '100vh' }}>
     <main className="mx-auto max-w-2xl p-6">
       <h1 className="text-3xl font-semibold">K4Garden 4.0</h1>
       <PulsantiHome />
-      <p className="mt-1 text-sm text-gray-600">Scrivi il nome di una pianta: COL XR decide il nome accettato.</p>
+      <p className="mt-1 text-sm text-gray-600">{tr('h_sub')}</p>
 
       <form onSubmit={inviaForm} className="mt-6 flex gap-2">
         <input
@@ -112,11 +115,10 @@ export default function Home() {
           autoComplete="off"
           onFocus={() => suggerimenti.length > 0 && setTendina(true)}
           onChange={(e) => setNome(e.target.value)}
-          placeholder="es. Potentilla pusilla"
           className="flex-1 rounded border border-gray-300 px-3 py-2"
         />
         <button className="rounded bg-green-800 px-4 py-2 text-white" disabled={stato === 'cerco'}>
-          {stato === 'cerco' ? 'Cerco…' : 'Cerca'}
+          {stato === 'cerco' ? tr('cerco') : tr('cerca')}
         </button>
       </form>
 
@@ -125,14 +127,14 @@ export default function Home() {
         onClick={() => setSceltaDue(true)}
         className="mt-3 w-full rounded border border-gray-400 px-4 py-2 text-sm font-semibold text-gray-700 hover:border-amber-500"
       >
-        Compara due specie
+        {tr('compara_due')}
       </button>
       {selezione && (
         <p className="fixed inset-x-3 bottom-3 z-40 mx-auto max-w-xl rounded border border-amber-400 bg-amber-50 p-3 text-xs text-amber-900 shadow-lg">
-          Scelta: <span className="italic">{selezione.nomeLatino || selezione.nome}</span>. Premi «Compara» su un&apos;altra scheda per confrontarle.{' '}
+          {tj('scelta_msg', { nome: <span className="italic">{selezione.nomeLatino || selezione.nome}</span> })}{' '}
           {avvisoCompara && <strong>{avvisoCompara} </strong>}
           <button type="button" onClick={() => { setSelezione(null); setAvvisoCompara(''); }} className="underline">
-            annulla
+            {tr('annulla')}
           </button>
         </p>
       )}
@@ -170,20 +172,20 @@ export default function Home() {
 
       {!vista && stato === 'fatto' && risposta && !risposta.trovato && (
         <p className="mt-6 rounded border border-yellow-300 bg-yellow-50 p-3 text-sm">
-          COL XR non ha una corrispondenza esatta per «{risposta.cercato}». Controlla l&apos;ortografia.
+          {tr('no_corr', { x: risposta.cercato })}
         </p>
       )}
 
       {vista && (
         <div>
           <button type="button" onClick={indietro} className="mt-4 rounded border border-gray-400 px-3 py-1 text-sm text-gray-700">
-            ← Indietro
+            {tr('indietro')}
           </button>
           <button type="button" onClick={() => setSceltaDue(true)} className="mt-4 ml-2 rounded border border-gray-400 px-3 py-1 text-sm text-gray-700">
-            Compara due specie
+            {tr('compara_due')}
           </button>
           <h2 className="mt-4 text-lg">
-            {vista.genere === 'elevate' ? 'Ora riconosciute come specie a sé · ' : vista.genere === 'auct' ? 'Usi con auct. in Italia · ' : 'Sottospecie e varietà ancora riconosciute · '}
+            {(vista.genere === 'elevate' ? tr('t_elevate') : vista.genere === 'auct' ? tr('t_auct') : tr('t_figli')) + ' · '}
             <span className="italic">{vista.padre.nomeLatino || vista.padre.nome}</span>
           </h2>
           {vista.genere === 'elevate' && (vista.padre.figli || []).length > 0 && (
@@ -192,7 +194,7 @@ export default function Home() {
               onClick={() => apriElenco(vista.padre, 'figli')}
               className="mt-3 rounded bg-green-800 px-3 py-1.5 text-sm text-white hover:bg-green-700"
             >
-              Sottospecie e varietà di <span className="italic">{vista.padre.nomeLatino || vista.padre.nome}</span> ({vista.padre.figli.length}) →
+              {tj('btn_figli_di', { nome: <span className="italic">{vista.padre.nomeLatino || vista.padre.nome}</span>, n: vista.padre.figli.length })}
             </button>
           )}
           <Elenco key={vista.genere + vista.padre.colKey} genere={vista.genere} padre={vista.padre} onElenco={apriElenco} onCompara={comparaScheda} selezione={selezione} />
@@ -201,13 +203,13 @@ export default function Home() {
 
       {!vista && stato === 'fatto' && risposta?.viaDryades && (
         <p className="mt-6 rounded border border-amber-300 bg-amber-50 p-3 text-sm">
-          COL XR non conosce «{risposta.viaDryades.usato}». Dryades (Flora d&apos;Italia) lo porta a <span className="italic">{risposta.viaDryades.accettato}</span>: ecco la scheda decisa da COL XR.
+          {tj('via_dryades', { usato: risposta.viaDryades.usato, acc: <span className="italic">{risposta.viaDryades.accettato}</span> })}
         </p>
       )}
 
       {!vista && stato === 'fatto' && risposta?.trovato && risposta.taxa?.length > 1 && (
         <p className="mt-6 rounded border border-blue-200 bg-blue-50 p-3 text-sm">
-          Per «{risposta.cercato}» COL XR conosce {risposta.taxa.length} taxa diversi: ecco le schede di tutti.
+          {tr('piu_taxa', { x: risposta.cercato, n: risposta.taxa.length })}
         </p>
       )}
 
@@ -223,7 +225,7 @@ export default function Home() {
           {risposta.infoNome.auct.length > 0 && (
             <div>
               <h3 className="font-semibold">
-                In altre checklist il nome <span className="italic">{risposta.infoNome.nome}</span> è riferito (auct.) anche a:
+                {tj('auct_titolo', { nome: <span className="italic">{risposta.infoNome.nome}</span> })}
               </h3>
               <ul className="mt-1 list-disc pl-5">
                 {risposta.infoNome.auct.map((x) => (
@@ -248,11 +250,11 @@ export default function Home() {
           )}
           {(risposta.infoNome.pareri || []).length > 0 && (
             <div className={risposta.infoNome.auct.length > 0 ? 'mt-4' : ''}>
-              <h3 className="font-semibold">Altri pareri sul nome (la scheda resta quella di COL XR)</h3>
+              <h3 className="font-semibold">{tr('pareri_titolo')}</h3>
               <ul className="mt-1 list-disc pl-5">
                 {risposta.infoNome.pareri.map((p) => (
                   <li key={p.fonte + p.nome}>
-                    {p.fonte} considera <span className="italic">{p.nome}</span> un sinonimo di <span className="italic">{p.accettato}</span>.
+                    {tj('parere', { fonte: p.fonte, nome: <span className="italic">{p.nome}</span>, acc: <span className="italic">{p.accettato}</span> })}
                   </li>
                 ))}
               </ul>
@@ -260,7 +262,7 @@ export default function Home() {
           )}
           {(risposta.infoNome.nonAssegnati.length > 0 || risposta.infoNome.auctIrrisolti.length > 0) && (
             <div className={risposta.infoNome.auct.length > 0 ? 'mt-4' : ''}>
-              <h3 className="font-semibold">Binomi irrisolti o non accettati (nessuna specie li accetta)</h3>
+              <h3 className="font-semibold">{tr('irrisolti_titolo')}</h3>
               <ul className="mt-1 list-disc pl-5">
                 {risposta.infoNome.nonAssegnati.map((x) => (
                   <li key={x.nome + x.autore + x.stato}>
@@ -275,7 +277,7 @@ export default function Home() {
               </ul>
             </div>
           )}
-          <p className="mt-3 text-xs text-gray-500">Sono segnalazioni delle checklist: la scheda e il nome accettato li decide sempre COL XR.</p>
+          <p className="mt-3 text-xs text-gray-500">{tr('nota_check')}</p>
         </section>
       )}
 
@@ -290,5 +292,6 @@ export default function Home() {
         />
       )}
     </main>
+    </div>
   );
 }

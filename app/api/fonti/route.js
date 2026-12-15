@@ -35,7 +35,7 @@ const FONTI = [
   // BHL: flore antiche fino al 1929. Cerca da solo anche sotto alcuni sinonimi; per questo parte solo se richiesta (&fonte=bhl), non nelle ricerche normali
   { nome: 'BHL', chiave: 'bhl', soloEsplicita: true, cerca: async (nome, autore, rango, sinonimi) => {
       const t0 = Date.now();
-      const esito = await cercaBhl(nome, rango, sinonimi);
+      const esito = await cercaBhl(nome, rango, sinonimi, autore);
       // se l'indice dei nomi non ha dato nulla, si leggono le pagine delle flore cercando le voci numerate con il nome abbreviato (senza AI, tempo corto)
       if (esito.riuscita && !(esito.documenti || []).length && Date.now() - t0 < 12000) {
         try {

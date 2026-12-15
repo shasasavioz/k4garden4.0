@@ -163,6 +163,22 @@ export async function GET(richiesta) {
     );
     infoNome = { nome: nomeQ, auct, auctIrrisolti: gq.irrisolti || [], nonAssegnati: gq.nonAssegnati || [], pareri };
     if (!auct.length && !infoNome.auctIrrisolti.length && !infoNome.nonAssegnati.length && !pareri.length) infoNome = null;
+
+    // il nome usato "auct." porta a una specie che COL XR conosce (es. Androsace carnea auct. = Androsace adfinis): anche la sua scheda si propone.
+    // COL XR decide sempre: la scheda esiste solo se COL XR ha quel nome come specie accettata. Massimo 4, così la pagina non si riempie.
+    const daAggiungere = auct.slice(0, 4);
+    const trovatiAuct = await aGruppi(daAggiungere, 4, async (x) => {
+      try {
+        return { t: await risolvi(x.binomio), x };
+      } catch (e) {
+        return { t: null, x };
+      }
+    });
+    for (const { t, x } of trovatiAuct) {
+      if (!t || perCodice.has(t.colKey)) continue;
+      perCodice.set(t.colKey, { ...t, daCandidati: [nomeQ + ' ' + (x.sensu && x.sensu[0] ? x.sensu[0] : 'auct.')] });
+    }
+    taxa = [...perCodice.values()];
   }
 
   if (!taxa.length) {

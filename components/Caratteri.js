@@ -31,7 +31,7 @@ export default function Caratteri({ colKey, sinonimiDaCercare = [] }) {
         if (r.status === 409) {
           // nessun testo sotto il nome accettato: si prova ancora sotto i sinonimi
           setStato('vuoto');
-          setMessaggio('Non ho ancora trovato fonti con una descrizione di questa specie.');
+          setMessaggio('Non ho ancora trovato fonti con una descrizione di questo taxon.');
         } else if (d.errore) {
           setStato('errore');
           setMessaggio(d.errore);

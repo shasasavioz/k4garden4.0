@@ -11,6 +11,15 @@ async function main() {
   const db = createClient(url, chiave, { auth: { persistSession: false } });
   const file = path.join(__dirname, '..', 'dati', 'flora-bulgaria.jsonl');
   const righe = fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  // sottospecie e varieta' che il libro tiene dentro la voce della specie (file creato leggendo il PDF del libro)
+  const fileSub = path.join(__dirname, '..', 'dati', 'flora-bulgaria-sottospecie.jsonl');
+  if (fs.existsSync(fileSub)) {
+    const gia = new Set(righe.map((r) => String(r.nome).toLowerCase().replace(/\s+/g, ' ').trim()));
+    for (const l of fs.readFileSync(fileSub, 'utf8').split('\n').filter(Boolean)) {
+      const r = JSON.parse(l);
+      if (!gia.has(String(r.nome).toLowerCase().replace(/\s+/g, ' ').trim())) righe.push(r);
+    }
+  }
   const norm = (s) => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
   const record = righe.map((r) => ({
     nome: r.nome,

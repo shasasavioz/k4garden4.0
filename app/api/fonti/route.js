@@ -13,6 +13,7 @@ import { cercaBhl } from '../../../lib/bhl';
 import { cercaChiaviBhl } from '../../../lib/bhlChiavi';
 import { cercaFloraBulgaria } from '../../../lib/floraBulgaria';
 import { cercaIpni } from '../../../lib/ipni';
+import { chiaveNome } from '../../../lib/testiPerNome';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -142,6 +143,7 @@ export async function GET(richiesta) {
       const v = d.valido ? { valido: true, punteggio: d.punteggio || 10, motivo: null } : valutaTestoBotanico(d.corpo);
       return {
         taxon_id: taxon.id,
+        nome_origine: chiaveNome(taxon.nome_accettato), // il nome con cui il testo e' stato cercato: se COL XR cambia i taxa, il testo segue il nome
         fonte: fonte.nome,
         doc_id: d.docId,
         url: d.url,
@@ -246,6 +248,7 @@ async function cercaSottoSinonimo(taxon, nome, rifai, soloFonte) {
       const v = d.valido ? { valido: true, punteggio: d.punteggio || 10, motivo: null } : valutaTestoBotanico(d.corpo);
       return {
         taxon_id: taxon.id,
+        nome_origine: chiaveNome(sin.nome),
         fonte: fonte.nome,
         doc_id: d.docId,
         url: d.url,

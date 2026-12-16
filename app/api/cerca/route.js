@@ -6,6 +6,7 @@ import { NextResponse } from 'next/server';
 import { supabaseServer } from '../../../lib/supabase-server';
 import { auctDaGBIF, unisciAuct } from '../../../lib/auct';
 import { accettatoDaDryades, auctPerNome } from '../../../lib/dryades';
+import { riallineaTesti } from '../../../lib/testiPerNome';
 import { auctManuali } from '../../../lib/auctManuali';
 import { chiediGBIFGrezzo, taxonAccettato, candidatiPerNome, completaAutonimo, sinonimiDi, specieElevate } from '../../../lib/colxr';
 
@@ -233,6 +234,11 @@ export async function GET(richiesta) {
 
   // quali schede hanno già i caratteri nel database (quelle compaiono subito complete)
   const idPerCodice = new Map((salvati || []).map((r) => [r.col_key, r.id]));
+  // i testi seguono il nome botanico: quelli scritti sotto il nome accettato o un sinonimo di queste schede (secondo COL XR di adesso) e rimasti su un'altra scheda passano qui, con i loro caratteri
+  let testiRiallineati = [];
+  try {
+    testiRiallineati = await riallineaTesti(supabaseServer, righe.map((r) => ({ id: idPerCodice.get(r.col_key), nome: r.nome_accettato, autore: r.autore, sinonimi: r.dati?.sinonimi || [] })).filter((x) => x.id));
+  } catch {}
   const { data: righeCar } = await supabaseServer.from('caratteri').select('taxon_id').eq('esteso', false).in('taxon_id', [...idPerCodice.values()]);
   const conta = new Map();
   for (const r of righeCar || []) conta.set(r.taxon_id, (conta.get(r.taxon_id) || 0) + 1);
@@ -241,5 +247,5 @@ export async function GET(richiesta) {
   // prima le schede già pronte, poi le altre (l'ordine di COL XR resta dentro ai due gruppi)
   taxa = taxa.map((t, i) => ({ t, i })).sort((a, b) => (b.t.caratteriPronti > 0) - (a.t.caratteriPronti > 0) || a.i - b.i).map((x) => x.t);
 
-  return NextResponse.json({ cercato: q, trovato: true, salvato: true, taxa, taxon: taxa[0], saltati, erroreCandidati, viaDryades, erroreDryades, infoNome });
+  return NextResponse.json({ cercato: q, trovato: true, salvato: true, testiRiallineati, taxa, taxon: taxa[0], saltati, erroreCandidati, viaDryades, erroreDryades, infoNome });
 }

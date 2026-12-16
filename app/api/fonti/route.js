@@ -144,6 +144,7 @@ export async function GET(richiesta) {
       return {
         taxon_id: taxon.id,
         nome_origine: chiaveNome(taxon.nome_accettato), // il nome con cui il testo e' stato cercato: se COL XR cambia i taxa, il testo segue il nome
+        autore_origine: taxon.autore || '',
         fonte: fonte.nome,
         doc_id: d.docId,
         url: d.url,
@@ -249,6 +250,7 @@ async function cercaSottoSinonimo(taxon, nome, rifai, soloFonte) {
       return {
         taxon_id: taxon.id,
         nome_origine: chiaveNome(sin.nome),
+        autore_origine: sin.autore || '',
         fonte: fonte.nome,
         doc_id: d.docId,
         url: d.url,

@@ -6,6 +6,7 @@ import { NextResponse } from 'next/server';
 import { supabaseServer } from '../../../lib/supabase-server';
 import { auctDaGBIF, unisciAuct } from '../../../lib/auct';
 import { accettatoDaDryades, auctPerNome } from '../../../lib/dryades';
+import { auctManuali } from '../../../lib/auctManuali';
 import { chiediGBIFGrezzo, taxonAccettato, candidatiPerNome, completaAutonimo, sinonimiDi, specieElevate } from '../../../lib/colxr';
 
 export const dynamic = 'force-dynamic';
@@ -155,7 +156,7 @@ export async function GET(richiesta) {
   // riquadro con gli usi auct. e i nomi che nessuna specie accetta
   let infoNome = null;
   if (gq) {
-    const auct = unisciAuct(...[gq, dq].filter((x) => x && !x.errore).map((x) => x.segnalazioni));
+    const auct = unisciAuct(...[gq, dq].filter((x) => x && !x.errore).map((x) => x.segnalazioni), auctManuali(nomeQ));
     // dissenso dei pilastri: una scheda di COL XR ha proprio questo nome (e questo autore) come accettato, ma WFO / POWO lo trattano da sinonimo
     const core = (a) => String(a || '').toLowerCase().replace(/\(.*?\)/g, '').replace(/[^a-zà-ÿ]/g, '');
     const pareri = (gq.pareri || []).filter(
@@ -201,6 +202,7 @@ export async function GET(richiesta) {
   const { data: vecchi } = await supabaseServer.from('taxa').select('col_key, dati').in('col_key', taxa.map((t) => t.colKey));
   const vecchioDati = new Map((vecchi || []).map((r) => [r.col_key, r.dati || {}]));
 
+  const binomioDi = (t) => String(t.nome || '').split(/\s+/).slice(0, 2).join(' ');
   const righe = conSinonimi.map(({ t, s, e, d, g }) => {
     const sinonimi = s.errore && vecchioDati.get(t.colKey)?.sinonimi ? vecchioDati.get(t.colKey).sinonimi : s.sinonimi;
     t.sinonimi = sinonimi;
@@ -208,7 +210,8 @@ export async function GET(richiesta) {
     t.elevate = e.errore && vecchioDati.get(t.colKey)?.elevate ? vecchioDati.get(t.colKey).elevate : e.elevate || [];
     // auct. segnalate: dalle checklist che GBIF raccoglie e da Dryades; se nessuna ha risposto resta quanto era già salvato
     const risposte = [d, g].filter((x) => x && !x.errore);
-    t.auctItalia = risposte.length ? unisciAuct(...risposte.map((x) => x.segnalazioni)) : vecchioDati.get(t.colKey)?.auct_italia || [];
+    const manuali = auctManuali(binomioDi(t));
+    t.auctItalia = risposte.length ? unisciAuct(...risposte.map((x) => x.segnalazioni), manuali) : manuali.length ? unisciAuct(vecchioDati.get(t.colKey)?.auct_italia || [], manuali) : vecchioDati.get(t.colKey)?.auct_italia || [];
     t.areale = g && !g.errore && g.areale ? g.areale : vecchioDati.get(t.colKey)?.areale || null;
     t.auctIrrisolti = g && !g.errore ? g.irrisolti : vecchioDati.get(t.colKey)?.auct_irrisolti || [];
     t.erroreElevate = e.errore;

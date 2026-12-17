@@ -268,11 +268,11 @@ export default function Home() {
                   <li key={x.nome + x.autore + x.stato}>
                     <span className="italic">{x.nome}</span> {x.autore} — {x.fonte}
                     {x.pubblicazione ? ': ' + x.pubblicazione : ''}
-                    <span className="block text-xs text-gray-500">{x.motivo}</span>
+                    <span className="block text-xs text-gray-500">{tr('mo_' + (['DOUBTFUL', 'MISAPPLIED', 'PROPARTE_SYNONYM', 'SYNONYM'].includes(x.stato) ? x.stato : 'default'))}</span>
                   </li>
                 ))}
                 {risposta.infoNome.auctIrrisolti.map((x) => (
-                  <li key={x.nome + x.sensu}>{x.motivo}</li>
+                  <li key={x.nome + x.sensu}>{tr('mo_auct', { nome: x.nome, sensu: x.sensu, fonti: (x.fonti || []).slice(0, 4).join('; ') })}</li>
                 ))}
               </ul>
             </div>

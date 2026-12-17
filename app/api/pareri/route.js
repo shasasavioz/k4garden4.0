@@ -4,7 +4,7 @@
 //   aggiungi &rifai=1 per ignorare la memoria
 import { NextResponse } from 'next/server';
 import { supabaseServer } from '../../../lib/supabase-server';
-import { parereWfo, parereWcvp, conMemoria } from '../../../lib/pareriFonti';
+import { parereWfo, parereWcvp, elencoPareri, conMemoria } from '../../../lib/pareriFonti';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -22,6 +22,19 @@ export async function GET(req) {
     ]);
     return { ipni, nome, ipni_link: `https://www.ipni.org/n/${ipni}`, WFO: wfo, WCVP: wcvp };
   };
+
+  // PROVA su un elenco di nomi senza autore: ?lista=1&da=0 (poi da=6, da=12). Mostra WFO e WCVP, tutti i nomi con quel binomio.
+  if (p.get('lista')) {
+    const NOMI = [
+      'Codonopsis dicentrifolia', 'Acanthus balcanicus', 'Dianthus lumnitzeri', 'Spiraea latifolia', 'Ledum palustre subsp. groenlandicum', 'Aster ibericus',
+      'Campanula ochroleuca', 'Symphyandra armena', 'Campanula latifolia var. macrantha', 'Centaurea fischeri', 'Echium russicum', 'Aster sibiricus',
+      'Anemone halleri', 'Rheum altaicum', 'Minuartia laricifolia subsp. kitaibelii', 'Stemmacantha rhapontica subsp. lamarckii', 'Potentilla ambigua', 'Minuartia graminifolia subsp. graminifolia',
+    ];
+    const da = Math.max(0, parseInt(p.get('da') || '0', 10) || 0);
+    const gruppo = (p.get('nomi') ? p.get('nomi').split(';').map((x) => x.trim()).filter(Boolean) : NOMI).slice(da, da + 6);
+    const ris = await Promise.all(gruppo.map((n) => elencoPareri(n, fine)));
+    return NextResponse.json({ da, mostrati: gruppo.length, prossimo: da + 6 < NOMI.length && !p.get('nomi') ? `https://k4garden40-8dxq.vercel.app/api/pareri?lista=1&da=${da + 6}` : null, risultati: ris });
+  }
 
   // DIAGNOSI WCVP via GBIF: elenca i dataset che si chiamano "World Checklist of Vascular Plants" e prova un nome.
   if (p.get('gbifwcvp')) {

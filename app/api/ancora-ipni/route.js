@@ -6,7 +6,7 @@
 // Non cambia NIENTE di visibile nell'app: aggiunge solo il codice accanto a ogni testo.
 import { NextResponse } from 'next/server';
 import { supabaseServer } from '../../../lib/supabase-server';
-import { scegliIpni } from '../../../lib/ancoraIpni';
+import { scegliIpni, codiceIpni } from '../../../lib/ancoraIpni';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -56,6 +56,21 @@ export async function GET(richiesta) {
       const { error } = await sb.from('fonti_testi').update({ ipni_stato: null, ipni_id: null }).not('ipni_stato', 'is', null);
       if (error) return NextResponse.json({ errore: error.message }, { status: 500 });
       return NextResponse.json({ riepilogo: await riepilogo(sb), nota: 'Tutto rimesso da fare: si riapre il link normale finche da_fare arriva a 0.' });
+    }
+    if (p.get('forma')) {
+      // per il controllo a campione: i nomi "ok_forma" con il nostro autore e quello di IPNI affiancati (e il collegamento a IPNI). Non salva niente.
+      const da = Math.max(0, parseInt(p.get('da') || '0', 10) || 0);
+      const { data: fo } = await sb.from('fonti_testi').select('nome_origine, autore_origine, ipni_id').eq('ipni_stato', 'ok_forma').order('nome_origine').limit(500);
+      const viste = new Map();
+      for (const r of fo || []) viste.set(r.nome_origine + '|' + r.autore_origine, r);
+      const lista = [...viste.values()].slice(da, da + 12);
+      const out = [];
+      for (const r of lista) {
+        const j = await chiamaIpni(r.nome_origine);
+        const x = (j?.results || []).find((y) => codiceIpni(y) === r.ipni_id);
+        out.push({ nome: r.nome_origine, autore_nostro: r.autore_origine, autore_ipni: x ? x.authors : '(non ritrovato: apri il collegamento)', collegamento: 'https://www.ipni.org/n/' + r.ipni_id });
+      }
+      return NextResponse.json({ totale: viste.size, mostrati_da: da, controllo: out, nota: 'Per vedere i successivi si aggiunge &da=12, poi &da=24, e cosi via.' });
     }
     if (p.get('nessuni')) {
       // i primi nomi per cui IPNI non ha trovato niente, con i nomi UGUALI che IPNI ha (di altri autori): per capire se e' una grafia dell'autore. Non salva niente.

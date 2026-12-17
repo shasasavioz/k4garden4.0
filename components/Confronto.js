@@ -100,7 +100,12 @@ function aspetto(c) {
 }
 
 // l'organo della riga: dalla chiave del disegno se c'è, altrimenti quello del carattere (fogliolina e peli contano come foglia)
+// organi che hanno un nome loro e non si confrontano mai con l'organo a cui il disegno li assomiglia (picciolo != fusto, stipola != brattea)
+const ORGANI_PROPRI = new Set(['petiole', 'rachis', 'pedicel', 'peduncle', 'inflorescence', 'stipule', 'sheath', 'ligule', 'pinna', 'frond']);
+
 function organoRiga(c) {
+  const proprio = String(c.organo || '').toLowerCase();
+  if (ORGANI_PROPRI.has(proprio)) return proprio;
   const dalDisegno = c.chiave ? String(c.chiave).split(' + ')[0].split('--').slice(-2)[0] : null;
   const o = String(dalDisegno || c.organo || '').toLowerCase();
   return o === 'leaflet' || o === 'hair' ? 'leaf' : o;

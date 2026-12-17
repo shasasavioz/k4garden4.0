@@ -114,7 +114,7 @@ export default function Scheda({ t, apertaSubito, onElenco, onCompara, seleziona
           <summary className="cursor-pointer">{tr('sc_auct_irr', { n: t.auctIrrisolti.length })}</summary>
           <ul className="mt-1 list-disc pl-5">
             {t.auctIrrisolti.map((x) => (
-              <li key={x.nome + x.sensu}>{x.motivo}</li>
+              <li key={x.nome + x.sensu}>{tr('mo_auct', { nome: x.nome, sensu: x.sensu, fonti: (x.fonti || []).slice(0, 4).join('; ') })}</li>
             ))}
           </ul>
         </details>

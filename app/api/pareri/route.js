@@ -15,11 +15,11 @@ export async function GET(req) {
   const rifai = !!p.get('rifai');
   const fine = Date.now() + 52000;
 
-  const uno = async (ipni, nome) => {
+  const uno = async (ipni, nome, autore) => {
     const [wfo, powo, wcvp] = await Promise.all([
       conMemoria(sb, 'WFO', ipni, () => parereWfo(nome, ipni, fine), { rifai }),
       conMemoria(sb, 'POWO', ipni, () => parerePowo(ipni, nome, fine), { rifai }),
-      conMemoria(sb, 'WCVP', ipni, () => parereWcvp(ipni, nome, fine), { rifai }),
+      conMemoria(sb, 'WCVP', ipni, () => parereWcvp(ipni, nome, autore, fine), { rifai }),
     ]);
     return { ipni, nome, ipni_link: `https://www.ipni.org/n/${ipni}`, WFO: wfo, POWO: powo, WCVP: wcvp };
   };
@@ -51,18 +51,22 @@ export async function GET(req) {
     if (!t) return NextResponse.json({ errore: 'scheda non trovata' });
     const { data: righe } = await sb.from('fonti_testi').select('ipni_id, nome_origine, autore_origine').eq('taxon_id', t.id).not('ipni_id', 'is', null);
     const visti = new Map();
+    const autori = new Map();
     for (const r of righe || []) {
       const cod = String(r.ipni_id).split(',')[0].trim();
-      if (cod && !visti.has(cod)) visti.set(cod, r.nome_origine);
+      if (cod && !visti.has(cod)) {
+        visti.set(cod, r.nome_origine);
+        autori.set(cod, r.autore_origine);
+      }
     }
     const elenco = [...visti].slice(0, 3);
     const out = [];
-    for (const [cod, nome] of elenco) out.push(await uno(cod, nome));
+    for (const [cod, nome] of elenco) out.push(await uno(cod, nome, autori.get(cod)));
     return NextResponse.json({ scheda: t.nome_accettato, nomi_mostrati: elenco.length, nomi_totali: visti.size, risultati: out });
   }
 
   const ipni = (p.get('ipni') || '').trim();
   const nome = (p.get('nome') || '').trim();
   if (!/^\d+-\d+$/.test(ipni) || !nome) return NextResponse.json({ aiuto: 'Scrivi ?ipni=295165-1&nome=Betula oycoviensis oppure ?col=5FXVF' });
-  return NextResponse.json(await uno(ipni, nome));
+  return NextResponse.json(await uno(ipni, nome, (p.get('autore') || '').trim()));
 }

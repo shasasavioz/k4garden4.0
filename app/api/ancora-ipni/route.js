@@ -50,6 +50,23 @@ export async function GET(richiesta) {
   const p = new URL(richiesta.url).searchParams;
   try {
     if (p.get('stato')) return NextResponse.json({ riepilogo: await riepilogo(sb) });
+    if (p.get('riprova') === 'tutti') {
+      const { error } = await sb.from('fonti_testi').update({ ipni_stato: null, ipni_id: null }).not('ipni_stato', 'is', null);
+      if (error) return NextResponse.json({ errore: error.message }, { status: 500 });
+      return NextResponse.json({ riepilogo: await riepilogo(sb), nota: 'Tutto rimesso da fare: si riapre il link normale finche da_fare arriva a 0.' });
+    }
+    if (p.get('ambigui')) {
+      // mostra i primi nomi "ambigui" con i candidati che IPNI da' (per capire perche'): non salva niente
+      const { data: amb } = await sb.from('fonti_testi').select('nome_origine, autore_origine').eq('ipni_stato', 'ambiguo').limit(300);
+      const viste = new Map();
+      for (const r of amb || []) viste.set(r.nome_origine + '|' + (r.autore_origine || ''), { nome: r.nome_origine, autore: r.autore_origine || '' });
+      const out = [];
+      for (const c of [...viste.values()].slice(0, 8)) {
+        const j = await chiamaIpni(c.nome);
+        out.push({ nome: c.nome, autore: c.autore, ...(j ? scegliIpni(j.results || [], c.nome, c.autore) : { stato: 'IPNI non ha risposto' }) });
+      }
+      return NextResponse.json({ ambigui: out });
+    }
     if (p.get('riprova')) {
       const { error } = await sb.from('fonti_testi').update({ ipni_stato: null }).in('ipni_stato', ['nessuno']);
       if (error) return NextResponse.json({ errore: error.message }, { status: 500 });
@@ -89,9 +106,15 @@ export async function GET(richiesta) {
         erroriDiSeguito = 0;
         s = scegliIpni(j.results || [], c.nome, c.autore);
       }
-      let q = sb.from('fonti_testi').update({ ipni_id: s.ipni_id, ipni_stato: s.stato }).eq('nome_origine', c.nome).is('ipni_stato', null);
-      q = c.autore ? q.eq('autore_origine', c.autore) : q.is('autore_origine', null);
-      const { error: e2 } = await q;
+      const dati = { ipni_id: s.ipni_id, ipni_stato: s.stato };
+      let e2 = null;
+      if (c.autore) {
+        ({ error: e2 } = await sb.from('fonti_testi').update(dati).eq('nome_origine', c.nome).eq('autore_origine', c.autore).is('ipni_stato', null));
+      } else {
+        // autore assente: nel database puo' essere vuoto oppure null
+        ({ error: e2 } = await sb.from('fonti_testi').update(dati).eq('nome_origine', c.nome).eq('autore_origine', '').is('ipni_stato', null));
+        if (!e2) ({ error: e2 } = await sb.from('fonti_testi').update(dati).eq('nome_origine', c.nome).is('autore_origine', null).is('ipni_stato', null));
+      }
       esito.push({ nome: c.nome, autore: c.autore, stato: e2 ? 'errore salvataggio: ' + e2.message : s.stato, ipni_id: s.ipni_id, candidati: s.stato === 'ambiguo' ? s.candidati : undefined });
       await new Promise((r) => setTimeout(r, 250)); // senza martellare IPNI
     }

@@ -24,6 +24,27 @@ export async function GET(req) {
     return { ipni, nome, ipni_link: `https://www.ipni.org/n/${ipni}`, WFO: wfo, POWO: powo, WCVP: wcvp };
   };
 
+  // DIAGNOSI WCVP via GBIF: elenca i dataset che si chiamano "World Checklist of Vascular Plants" e prova un nome.
+  if (p.get('gbifwcvp')) {
+    const nome = (p.get('nome') || 'Betula pendula').trim();
+    const get = async (u) => {
+      try {
+        const r = await fetch(u, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(20000), cache: 'no-store' });
+        return { http: r.status, json: await r.json().catch(() => null) };
+      } catch (e) {
+        return { http: 0, errore: String(e && e.message ? e.message : e) };
+      }
+    };
+    const ds = await get('https://api.gbif.org/v1/dataset?q=World%20Checklist%20of%20Vascular%20Plants&limit=10');
+    const dataset = ds.json && Array.isArray(ds.json.results) ? ds.json.results.map((d) => ({ key: d.key, titolo: d.title, tipo: d.type })) : ds.errore || ds.http;
+    const chiave = p.get('chiave') || 'f382f0ce-323a-4091-bb9f-add557f3a9a2';
+    const sp = await get(`https://api.gbif.org/v1/species?datasetKey=${chiave}&name=${encodeURIComponent(nome)}&limit=5`);
+    const prove = sp.json && Array.isArray(sp.json.results)
+      ? sp.json.results.map((x) => ({ key: x.key, taxonID: x.taxonID, nome: x.scientificName, stato: x.taxonomicStatus, accettato: x.accepted }))
+      : sp.errore || sp.http;
+    return NextResponse.json({ dataset_trovati: dataset, chiave_provata: chiave, http_ricerca: sp.http, voci: prove });
+  }
+
   const col = p.get('col');
   if (col) {
     const { data: t } = await sb.from('taxa').select('id, nome_accettato').eq('col_key', col).maybeSingle();

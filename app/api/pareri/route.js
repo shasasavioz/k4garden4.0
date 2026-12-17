@@ -28,11 +28,11 @@ export async function GET(req) {
     const NOMI = [
       'Codonopsis dicentrifolia', 'Acanthus balcanicus', 'Dianthus lumnitzeri', 'Spiraea latifolia', 'Ledum palustre subsp. groenlandicum', 'Aster ibericus',
       'Campanula ochroleuca', 'Symphyandra armena', 'Campanula latifolia var. macrantha', 'Centaurea fischeri', 'Echium russicum', 'Aster sibiricus',
-      'Anemone halleri', 'Rheum altaicum', 'Minuartia laricifolia subsp. kitaibelii', 'Stemmacantha rhapontica subsp. lamarckii', 'Potentilla ambigua', 'Minuartia graminifolia subsp. graminifolia',
+      'Anemone halleri', 'Rheum altaicum', 'Minuartia laricifolia subsp. kitaibelii', 'Stemmacantha rhapontica subsp. lamarckii', 'Potentilla ambigua', 'Minuartia laricifolia subsp. laricifolia', 'Minuartia laricifolia',
     ];
     const da = Math.max(0, parseInt(p.get('da') || '0', 10) || 0);
     const gruppo = (p.get('nomi') ? p.get('nomi').split(';').map((x) => x.trim()).filter(Boolean) : NOMI).slice(da, da + 6);
-    const ris = await Promise.all(gruppo.map((n) => elencoPareri(n, fine)));
+    const ris = await Promise.all(gruppo.map((n) => elencoPareri(n, fine, !!p.get('dettagli'))));
     return NextResponse.json({ da, mostrati: gruppo.length, prossimo: da + 6 < NOMI.length && !p.get('nomi') ? `https://k4garden40-8dxq.vercel.app/api/pareri?lista=1&da=${da + 6}` : null, risultati: ris });
   }
 

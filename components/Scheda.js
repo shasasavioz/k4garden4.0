@@ -1,5 +1,6 @@
 'use client';
 
+import { contaFigli, chiaveFigli } from '../lib/etichettaFigli';
 import { useState } from 'react';
 import Caratteri from './Caratteri';
 import { useLingua } from '../lib/i18n';
@@ -75,7 +76,7 @@ export default function Scheda({ t, apertaSubito, onElenco, onCompara, seleziona
           )}
           {!senzaElenchi && figli.length > 0 && (
             <button type="button" onClick={() => onElenco(t, 'figli')} className="rounded bg-green-800 px-3 py-1.5 text-sm text-white hover:bg-green-700">
-              {tr('sc_figli', { n: figli.length })}
+              {(() => { const c = contaFigli(figli); return tr(chiaveFigli('sc_figli', c), { n: figli.length, s: c.s, v: c.v }); })()}
             </button>
           )}
         </div>

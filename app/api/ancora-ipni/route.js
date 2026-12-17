@@ -39,6 +39,7 @@ async function riepilogo(sb) {
   return {
     da_fare: await conta((q) => q.is('ipni_stato', null)),
     ok: await conta((q) => q.eq('ipni_stato', 'ok')),
+    ok_forma: await conta((q) => q.eq('ipni_stato', 'ok_forma')),
     nessuno: await conta((q) => q.eq('ipni_stato', 'nessuno')),
     isonimi: await conta((q) => q.eq('ipni_stato', 'isonimi')),
     ambiguo: await conta((q) => q.eq('ipni_stato', 'ambiguo')),
@@ -118,7 +119,20 @@ export async function GET(richiesta) {
           continue;
         }
         erroriDiSeguito = 0;
-        s = scegliIpni(j.results || [], c.nome, c.autore);
+        let risultati = j.results || [];
+        s = scegliIpni(risultati, c.nome, c.autore);
+        if (s.stato === 'nessuno') {
+          // IPNI ordina per somiglianza e puo' non mostrare il nome cercato: si riprova con l'autore e, per i nomi a tre parole, con il rango
+          const parole = c.nome.split(' ');
+          const varianti = [c.nome + ' ' + c.autore];
+          if (parole.length === 3) for (const rg of ['subsp.', 'var.', 'f.']) varianti.push(parole[0] + ' ' + parole[1] + ' ' + rg + ' ' + parole[2]);
+          for (const v of varianti) {
+            if (Date.now() - inizio > 45000) break;
+            const jj = await chiamaIpni(v);
+            if (jj) risultati = risultati.concat(jj.results || []);
+          }
+          s = scegliIpni(risultati, c.nome, c.autore);
+        }
       }
       const dati = { ipni_id: s.ipni_id, ipni_stato: s.stato };
       let e2 = null;

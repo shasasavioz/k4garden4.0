@@ -40,6 +40,7 @@ async function riepilogo(sb) {
     da_fare: await conta((q) => q.is('ipni_stato', null)),
     ok: await conta((q) => q.eq('ipni_stato', 'ok')),
     nessuno: await conta((q) => q.eq('ipni_stato', 'nessuno')),
+    isonimi: await conta((q) => q.eq('ipni_stato', 'isonimi')),
     ambiguo: await conta((q) => q.eq('ipni_stato', 'ambiguo')),
     senza_autore: await conta((q) => q.eq('ipni_stato', 'senza_autore')),
   };
@@ -54,6 +55,19 @@ export async function GET(richiesta) {
       const { error } = await sb.from('fonti_testi').update({ ipni_stato: null, ipni_id: null }).not('ipni_stato', 'is', null);
       if (error) return NextResponse.json({ errore: error.message }, { status: 500 });
       return NextResponse.json({ riepilogo: await riepilogo(sb), nota: 'Tutto rimesso da fare: si riapre il link normale finche da_fare arriva a 0.' });
+    }
+    if (p.get('nessuni')) {
+      // i primi nomi per cui IPNI non ha trovato niente, con i nomi UGUALI che IPNI ha (di altri autori): per capire se e' una grafia dell'autore. Non salva niente.
+      const { data: ness } = await sb.from('fonti_testi').select('nome_origine, autore_origine').eq('ipni_stato', 'nessuno').limit(300);
+      const viste = new Map();
+      for (const r of ness || []) viste.set(r.nome_origine + '|' + (r.autore_origine || ''), { nome: r.nome_origine, autore: r.autore_origine || '' });
+      const out = [];
+      for (const c of [...viste.values()].slice(0, 12)) {
+        const j = await chiamaIpni(c.nome);
+        const uguali = (j?.results || []).filter((x) => String(x.name || '').toLowerCase().replace(/\s+(subsp|ssp|var|f)\.?\s+/, ' ') === c.nome).map((x) => ({ id: x.fqId || x.id, nome: x.name, autori: x.authors }));
+        out.push({ nome: c.nome, autore_cercato: c.autore, ipni_ha: j ? uguali : 'IPNI non ha risposto' });
+      }
+      return NextResponse.json({ nessuni: out });
     }
     if (p.get('ambigui')) {
       // mostra i primi nomi "ambigui" con i candidati che IPNI da' (per capire perche'): non salva niente

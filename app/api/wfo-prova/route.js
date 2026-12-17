@@ -6,7 +6,7 @@
 import { NextResponse } from 'next/server';
 
 export const dynamic = 'force-dynamic';
-export const maxDuration = 30;
+export const maxDuration = 60;
 
 const URL_WFO = 'https://list.worldfloraonline.org/gql.php';
 
@@ -53,6 +53,32 @@ export async function GET(req) {
       domande_possibili: d ? lista(d.c) : null,
       errori_graphql: r.json && r.json.errors,
     });
+  }
+
+
+  // Misura la velocita' di 4 strade verso WFO, tutte insieme, con attesa fino a 45 secondi.
+  if (p.get('velocita')) {
+    const nome = (p.get('nome') || 'Betula pendula').trim();
+    const prova = async (etichetta, url, opzioni) => {
+      const t0 = Date.now();
+      try {
+        const r = await fetch(url, { ...opzioni, headers: { 'User-Agent': 'Mozilla/5.0 (compatible; K4Garden/1.0)', Accept: '*/*', ...((opzioni && opzioni.headers) || {}) }, signal: AbortSignal.timeout(45000), cache: 'no-store' });
+        const t = await r.text();
+        const id = (t.match(/wfo-\d{10}/) || [])[0] || null;
+        return { strada: etichetta, http: r.status, ms: Date.now() - t0, byte: t.length, primo_codice_wfo: id, inizio: t.slice(0, 160).replace(/\s+/g, ' ') };
+      } catch (e) {
+        return { strada: etichetta, http: 0, ms: Date.now() - t0, errore: String(e && e.message ? e.message : e) };
+      }
+    };
+    const q = encodeURIComponent(nome);
+    const gqlCorpo = JSON.stringify({ query: `query($t:String!){ taxonNameSuggestion(termsString:$t, limit:3){ id fullNameStringPlain } }`, variables: { t: nome } });
+    const out = await Promise.all([
+      prova('A portale (come la 2.0)', `https://www.worldfloraonline.org/search?query=${q}`),
+      prova('B REST nomi', `https://list.worldfloraonline.org/matching_rest.php?input_string=${q}`),
+      prova('C GraphQL', 'https://list.worldfloraonline.org/gql.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: gqlCorpo }),
+      prova('D wfoplantlist.org (home)', 'https://wfoplantlist.org/'),
+    ]);
+    return NextResponse.json({ cercato: nome, prove: out });
   }
 
   const id = p.get('id');

@@ -7,6 +7,12 @@ import Elenco from '../components/Elenco';
 import PulsantiHome from '../components/PulsantiHome';
 import { useLingua } from '../lib/i18n';
 
+// Gli usi con auct. che hanno gia' una scheda in questa pagina non si ripetono nel riquadro in fondo
+function auctFuori(risposta) {
+  const visti = new Set((risposta?.taxa || []).map((x) => String(x.nome).toLowerCase()));
+  return (risposta?.infoNome?.auct || []).filter((x) => !visti.has(String(x.binomio).toLowerCase()));
+}
+
 export default function Home() {
   const { tr, tj } = useLingua();
   const [nome, setNome] = useState('');
@@ -220,15 +226,15 @@ export default function Home() {
           <Scheda key={t.colKey} visti={new Set((risposta.taxa || []).map((x) => String(x.nome).toLowerCase()))} t={t} apertaSubito={i < SCHEDE_SUBITO || t.caratteriPronti > 0} onElenco={apriElenco} onCompara={comparaScheda} selezionata={selezione?.colKey === t.colKey} />
         ))}
 
-      {!vista && stato === 'fatto' && risposta?.infoNome && (
+      {!vista && stato === 'fatto' && risposta?.infoNome && (auctFuori(risposta).length > 0 || (risposta.infoNome.pareri || []).length > 0 || (risposta.infoNome.nonAssegnati || []).length > 0 || (risposta.infoNome.auctIrrisolti || []).length > 0) && (
         <section className="mt-8 rounded border border-gray-300 bg-gray-50 p-4 text-sm text-gray-700">
-          {risposta.infoNome.auct.length > 0 && (
+          {auctFuori(risposta).length > 0 && (
             <div>
               <h3 className="font-semibold">
                 {tj('auct_titolo', { nome: <span className="italic">{risposta.infoNome.nome}</span> })}
               </h3>
               <ul className="mt-1 list-disc pl-5">
-                {risposta.infoNome.auct.map((x) => (
+                {auctFuori(risposta).map((x) => (
                   <li key={x.binomio}>
                     <button
                       type="button"
@@ -249,7 +255,7 @@ export default function Home() {
             </div>
           )}
           {(risposta.infoNome.pareri || []).length > 0 && (
-            <div className={risposta.infoNome.auct.length > 0 ? 'mt-4' : ''}>
+            <div className={auctFuori(risposta).length > 0 ? 'mt-4' : ''}>
               <h3 className="font-semibold">{tr('pareri_titolo')}</h3>
               <ul className="mt-1 list-disc pl-5">
                 {risposta.infoNome.pareri.map((p) => (
@@ -261,7 +267,7 @@ export default function Home() {
             </div>
           )}
           {(risposta.infoNome.nonAssegnati.length > 0 || risposta.infoNome.auctIrrisolti.length > 0) && (
-            <div className={risposta.infoNome.auct.length > 0 ? 'mt-4' : ''}>
+            <div className={auctFuori(risposta).length > 0 ? 'mt-4' : ''}>
               <h3 className="font-semibold">{tr('irrisolti_titolo')}</h3>
               <ul className="mt-1 list-disc pl-5">
                 {risposta.infoNome.nonAssegnati.map((x) => (

@@ -1,6 +1,6 @@
 'use client';
 
-import { contaFigli, chiaveFigli } from '../lib/etichettaFigli';
+import { contaFigli, chiaveFigli, nomeConRango } from '../lib/etichettaFigli';
 import { useState } from 'react';
 import Caratteri from './Caratteri';
 import { useLingua } from '../lib/i18n';
@@ -131,7 +131,7 @@ export default function Scheda({ t, apertaSubito, onElenco, onCompara, seleziona
           <ul className="mt-1 list-disc pl-5">
             {sinonimi.map((x) => (
               <li key={x.nomeCompleto}>
-                <span className="italic">{x.nome || x.nomeCompleto}</span> {x.autore}
+                <span className="italic">{nomeConRango(x.nome || x.nomeCompleto, x.rango)}</span> {x.autore}
                 <span className="text-gray-500">{etichettaStato(x)}</span>
               </li>
             ))}

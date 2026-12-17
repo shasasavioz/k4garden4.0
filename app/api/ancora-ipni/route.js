@@ -1,0 +1,102 @@
+// K4Garden 4.0 - riempie il codice IPNI dei testi gia' salvati (colonne ipni_id e ipni_stato di fonti_testi; prima: SQL 62).
+//   https://k4garden40-8dxq.vercel.app/api/ancora-ipni            -> lavora su un gruppetto di nomi (n=20) e dice quanti ne restano
+//   https://k4garden40-8dxq.vercel.app/api/ancora-ipni?n=30       -> gruppetto piu' grande (massimo 40)
+//   https://k4garden40-8dxq.vercel.app/api/ancora-ipni?stato=1    -> solo il riepilogo, senza cercare niente
+//   https://k4garden40-8dxq.vercel.app/api/ancora-ipni?riprova=1  -> rimette "da fare" i nomi per cui IPNI non aveva risposto bene ('nessuno' compreso)
+// Non cambia NIENTE di visibile nell'app: aggiunge solo il codice accanto a ogni testo.
+import { NextResponse } from 'next/server';
+import { supabaseServer } from '../../../lib/supabase-server';
+import { scegliIpni } from '../../../lib/ancoraIpni';
+
+export const dynamic = 'force-dynamic';
+export const maxDuration = 60;
+
+const INDIRIZZI = ['https://www.ipni.org/api/1/search?perPage=15&q=', 'https://beta.ipni.org/api/1/search?perPage=15&q='];
+const intestazioni = { 'User-Agent': 'K4Garden/4.0', Accept: 'application/json' };
+
+async function chiamaIpni(q) {
+  for (const base of INDIRIZZI) {
+    try {
+      const c = new AbortController();
+      const t = setTimeout(() => c.abort(), 12000);
+      const r = await fetch(base + encodeURIComponent(q), { headers: intestazioni, signal: c.signal });
+      clearTimeout(t);
+      if (r.ok) return await r.json();
+    } catch (e) {
+      // si prova l'altro indirizzo
+    }
+  }
+  return null;
+}
+
+async function riepilogo(sb) {
+  const conta = async (filtro) => {
+    let q = sb.from('fonti_testi').select('id', { count: 'exact', head: true }).not('doc_id', 'like', '\\_\\_%');
+    q = filtro(q);
+    const { count } = await q;
+    return count || 0;
+  };
+  return {
+    da_fare: await conta((q) => q.is('ipni_stato', null)),
+    ok: await conta((q) => q.eq('ipni_stato', 'ok')),
+    nessuno: await conta((q) => q.eq('ipni_stato', 'nessuno')),
+    ambiguo: await conta((q) => q.eq('ipni_stato', 'ambiguo')),
+    senza_autore: await conta((q) => q.eq('ipni_stato', 'senza_autore')),
+  };
+}
+
+export async function GET(richiesta) {
+  const sb = supabaseServer;
+  const p = new URL(richiesta.url).searchParams;
+  try {
+    if (p.get('stato')) return NextResponse.json({ riepilogo: await riepilogo(sb) });
+    if (p.get('riprova')) {
+      const { error } = await sb.from('fonti_testi').update({ ipni_stato: null }).in('ipni_stato', ['nessuno']);
+      if (error) return NextResponse.json({ errore: error.message }, { status: 500 });
+      return NextResponse.json({ riepilogo: await riepilogo(sb), nota: 'I nomi "nessuno" sono stati rimessi da fare.' });
+    }
+    const n = Math.min(40, Math.max(1, parseInt(p.get('n') || '20', 10) || 20));
+    const { data: righe, error } = await sb
+      .from('fonti_testi')
+      .select('nome_origine, autore_origine')
+      .is('ipni_stato', null)
+      .not('nome_origine', 'is', null)
+      .not('doc_id', 'like', '\\_\\_%')
+      .limit(400);
+    if (error) return NextResponse.json({ errore: 'Controlla di aver lanciato il file SQL 62: ' + error.message }, { status: 500 });
+    const coppie = new Map();
+    for (const r of righe || []) {
+      const k = r.nome_origine + '|' + (r.autore_origine || '');
+      if (!coppie.has(k)) coppie.set(k, { nome: r.nome_origine, autore: r.autore_origine || '' });
+    }
+    const lavoro = [...coppie.values()].slice(0, n);
+    const inizio = Date.now();
+    const esito = [];
+    let erroriDiSeguito = 0;
+    for (const c of lavoro) {
+      if (Date.now() - inizio > 48000) break; // resta tempo per rispondere
+      let s;
+      if (!c.autore.trim()) {
+        s = { stato: 'senza_autore', ipni_id: null, candidati: [] };
+      } else {
+        const j = await chiamaIpni(c.nome);
+        if (!j) {
+          erroriDiSeguito++;
+          esito.push({ nome: c.nome, autore: c.autore, stato: 'IPNI non ha risposto (si riprova)' });
+          if (erroriDiSeguito >= 3) break;
+          continue;
+        }
+        erroriDiSeguito = 0;
+        s = scegliIpni(j.results || [], c.nome, c.autore);
+      }
+      let q = sb.from('fonti_testi').update({ ipni_id: s.ipni_id, ipni_stato: s.stato }).eq('nome_origine', c.nome).is('ipni_stato', null);
+      q = c.autore ? q.eq('autore_origine', c.autore) : q.is('autore_origine', null);
+      const { error: e2 } = await q;
+      esito.push({ nome: c.nome, autore: c.autore, stato: e2 ? 'errore salvataggio: ' + e2.message : s.stato, ipni_id: s.ipni_id, candidati: s.stato === 'ambiguo' ? s.candidati : undefined });
+      await new Promise((r) => setTimeout(r, 250)); // senza martellare IPNI
+    }
+    return NextResponse.json({ elaborati: esito.length, esito, riepilogo: await riepilogo(sb), nota: 'Se da_fare e\' ancora maggiore di zero, si riapre lo stesso link.' });
+  } catch (e) {
+    return NextResponse.json({ errore: e.message }, { status: 500 });
+  }
+}

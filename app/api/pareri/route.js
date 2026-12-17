@@ -4,7 +4,7 @@
 //   aggiungi &rifai=1 per ignorare la memoria
 import { NextResponse } from 'next/server';
 import { supabaseServer } from '../../../lib/supabase-server';
-import { parereWfo, parerePowo, parereWcvp, conMemoria } from '../../../lib/pareriFonti';
+import { parereWfo, parereWcvp, conMemoria } from '../../../lib/pareriFonti';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -16,12 +16,11 @@ export async function GET(req) {
   const fine = Date.now() + 52000;
 
   const uno = async (ipni, nome, autore) => {
-    const [wfo, powo, wcvp] = await Promise.all([
+    const [wfo, wcvp] = await Promise.all([
       conMemoria(sb, 'WFO', ipni, () => parereWfo(nome, ipni, fine), { rifai }),
-      conMemoria(sb, 'POWO', ipni, () => parerePowo(ipni, nome, fine), { rifai }),
       conMemoria(sb, 'WCVP', ipni, () => parereWcvp(ipni, nome, autore, fine), { rifai }),
     ]);
-    return { ipni, nome, ipni_link: `https://www.ipni.org/n/${ipni}`, WFO: wfo, POWO: powo, WCVP: wcvp };
+    return { ipni, nome, ipni_link: `https://www.ipni.org/n/${ipni}`, WFO: wfo, WCVP: wcvp };
   };
 
   // DIAGNOSI WCVP via GBIF: elenca i dataset che si chiamano "World Checklist of Vascular Plants" e prova un nome.

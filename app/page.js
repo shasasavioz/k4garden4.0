@@ -1,5 +1,6 @@
 'use client';
 
+import { contaFigli, chiaveFigli } from '../lib/etichettaFigli';
 import { useEffect, useState } from 'react';
 import Confronto, { ScegliDue } from '../components/Confronto';
 import Scheda, { SCHEDE_SUBITO } from '../components/Scheda';
@@ -200,7 +201,7 @@ export default function Home() {
               onClick={() => apriElenco(vista.padre, 'figli')}
               className="mt-3 rounded bg-green-800 px-3 py-1.5 text-sm text-white hover:bg-green-700"
             >
-              {tj('btn_figli_di', { nome: <span className="italic">{vista.padre.nomeLatino || vista.padre.nome}</span>, n: vista.padre.figli.length })}
+              {(() => { const c = contaFigli(vista.padre.figli); return tj(chiaveFigli('btn_figli_di', c), { nome: <span className="italic">{vista.padre.nomeLatino || vista.padre.nome}</span>, n: vista.padre.figli.length, s: c.s, v: c.v }); })()}
             </button>
           )}
           <Elenco key={vista.genere + vista.padre.colKey} genere={vista.genere} padre={vista.padre} onElenco={apriElenco} onCompara={comparaScheda} selezione={selezione} />

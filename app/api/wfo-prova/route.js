@@ -81,6 +81,51 @@ export async function GET(req) {
     return NextResponse.json({ cercato: nome, prove: out });
   }
 
+
+  // Legge il PORTALE di WFO (come la 2.0) e restituisce i pezzi di testo che parlano di stato e nome accettato.
+  if (p.get('portale')) {
+    const nome = (p.get('nome') || 'Betula oycoviensis').trim();
+    const H = { 'User-Agent': 'Mozilla/5.0 (compatible; K4Garden/1.0)', Accept: 'text/html' };
+    const testo = (h) => String(h || '').replace(/<(script|style|noscript)[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&#?\w+;/g, ' ').replace(/\s+/g, ' ').trim();
+    try {
+      const t0 = Date.now();
+      const r = await fetch(`https://www.worldfloraonline.org/search?query=${encodeURIComponent(nome)}`, { headers: H, signal: AbortSignal.timeout(40000), cache: 'no-store' });
+      const html = await r.text();
+      const ms1 = Date.now() - t0;
+      const visti = new Set();
+      const risultati = [];
+      for (const m of html.matchAll(/\/taxon\/(wfo-\d{10})/g)) {
+        if (visti.has(m[1])) continue;
+        visti.add(m[1]);
+        const vicino = testo(html.slice(Math.max(0, m.index - 150), m.index + 700)).slice(0, 260);
+        risultati.push({ wfo: m[1], vicino });
+        if (risultati.length >= 8) break;
+      }
+      const scelto = p.get('wfo') || (risultati[0] && risultati[0].wfo);
+      let pagina = null;
+      if (scelto) {
+        const t1 = Date.now();
+        const r2 = await fetch(`https://www.worldfloraonline.org/taxon/${scelto}`, { headers: H, signal: AbortSignal.timeout(40000), cache: 'no-store' });
+        const h2 = await r2.text();
+        const tx = testo(h2);
+        const finestre = [];
+        const re = /(synonym|accepted|unplaced|deprecated|ipni|wcvp|tropicos|basionym|status)/gi;
+        let ultimo = -999;
+        for (const m of tx.matchAll(re)) {
+          if (m.index - ultimo < 200) continue;
+          ultimo = m.index;
+          finestre.push(tx.slice(Math.max(0, m.index - 80), m.index + 180));
+          if (finestre.length >= 10) break;
+        }
+        const ipniLink = (h2.match(/ipni\.org\/n\/[\w-]+/g) || []).slice(0, 3);
+        pagina = { wfo: scelto, http: r2.status, ms: Date.now() - t1, inizio_testo: tx.slice(0, 300), finestre, link_ipni: ipniLink };
+      }
+      return NextResponse.json({ cercato: nome, http: r.status, ms_ricerca: ms1, risultati, pagina });
+    } catch (e) {
+      return NextResponse.json({ cercato: nome, errore: String(e && e.message ? e.message : e) });
+    }
+  }
+
   const id = p.get('id');
   if (id) {
     const q = `query($i:String!){ taxonNameById(nameId:$i){ ${NOME} currentPreferredUsage{ hasName{ ${NOME} } } } }`;

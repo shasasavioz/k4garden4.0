@@ -4,7 +4,7 @@
 //   aggiungi &rifai=1 per ignorare la memoria
 import { NextResponse } from 'next/server';
 import { supabaseServer } from '../../../lib/supabase-server';
-import { parereWfo, parerePowo, conMemoria } from '../../../lib/pareriFonti';
+import { parereWfo, parerePowo, parereWcvp, conMemoria } from '../../../lib/pareriFonti';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -16,11 +16,12 @@ export async function GET(req) {
   const fine = Date.now() + 52000;
 
   const uno = async (ipni, nome) => {
-    const [wfo, powo] = await Promise.all([
+    const [wfo, powo, wcvp] = await Promise.all([
       conMemoria(sb, 'WFO', ipni, () => parereWfo(nome, ipni, fine), { rifai }),
-      conMemoria(sb, 'POWO', ipni, () => parerePowo(ipni, fine), { rifai }),
+      conMemoria(sb, 'POWO', ipni, () => parerePowo(ipni, nome, fine), { rifai }),
+      conMemoria(sb, 'WCVP', ipni, () => parereWcvp(ipni, nome, fine), { rifai }),
     ]);
-    return { ipni, nome, ipni_link: `https://www.ipni.org/n/${ipni}`, WFO: wfo, POWO: powo };
+    return { ipni, nome, ipni_link: `https://www.ipni.org/n/${ipni}`, WFO: wfo, POWO: powo, WCVP: wcvp };
   };
 
   const col = p.get('col');

@@ -1,6 +1,7 @@
 'use client';
 // K4Garden 4.0 - "Compara": due taxa fianco a fianco. Solo dati delle schede (caratteri verificati, con fonte e disegno): nessun testo scritto dall'AI.
 // I caratteri della stessa cosa (stesso organo e stessa caratteristica, per esempio "foglia: peli stellati") stanno sulla stessa riga; i mancanti restano "non documentato".
+import { nomeConRango } from '../lib/etichettaFigli';
 import { useEffect, useRef, useState } from 'react';
 import { useLingua, tt } from '../lib/i18n';
 import { useTraduzioni } from '../lib/useTraduzioni';
@@ -189,7 +190,7 @@ function Testata({ t }) {
       </p>
       {(t.sinonimi || []).length > 0 && (
         <p className="mt-1 text-[11px] text-gray-600">
-          <strong>{tr('cf_sinonimi')}</strong> {t.sinonimi.slice(0, 8).map((s) => s.nome).join('; ')}
+          <strong>{tr('cf_sinonimi')}</strong> {t.sinonimi.slice(0, 8).map((s) => nomeConRango(s.nome, s.rango)).join('; ')}
           {t.sinonimi.length > 8 ? ' …' : ''}
         </p>
       )}

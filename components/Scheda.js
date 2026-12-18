@@ -3,6 +3,7 @@
 import { contaFigli, chiaveFigli, nomeConRango } from '../lib/etichettaFigli';
 import { useState } from 'react';
 import Caratteri from './Caratteri';
+import Discordanza from './Discordanza';
 import { useLingua } from '../lib/i18n';
 
 const MASSIMO_SINONIMI_CERCATI = 1000; // si cerca sotto tutti i sinonimi: la prima volta ci vuole tempo, poi è tutto salvato
@@ -47,6 +48,7 @@ export default function Scheda({ t, apertaSubito, onElenco, onCompara, seleziona
 
   return (
     <section className="mt-6 rounded border border-gray-200 bg-white p-4">
+      <Discordanza colKey={t.colKey} daCandidati={t.daCandidati} attiva={aperta} />
       <h2 className="text-xl">
         <NomeTaxon t={t} />
       </h2>

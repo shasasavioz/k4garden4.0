@@ -3,7 +3,8 @@
 import { contaFigli, chiaveFigli, nomeConRango } from '../lib/etichettaFigli';
 import { useState } from 'react';
 import Caratteri from './Caratteri';
-import Discordanza from './Discordanza';
+import Discordanza, { useTrattamento, NomeLatino } from './Discordanza';
+import { chiave } from '../lib/trattamento';
 import { useLingua } from '../lib/i18n';
 
 const MASSIMO_SINONIMI_CERCATI = 1000; // si cerca sotto tutti i sinonimi: la prima volta ci vuole tempo, poi è tutto salvato
@@ -36,7 +37,11 @@ export function auctVersoAltre(t) {
 export default function Scheda({ t, apertaSubito, onElenco, onCompara, selezionata, senzaElenchi, visti }) {
   const { tr, tj } = useLingua();
   const [aperta, setAperta] = useState(apertaSubito);
-  const [titoloNascosto, setTitoloNascosto] = useState(false); // il riquadro «Trattamento discordante» scrive già il nome della scheda
+  const { gruppi: nomiFonti, altri: altriTaxon } = useTrattamento(t.colKey, t.daCandidati, aperta);
+  // il riquadro «Trattamento discordante» scrive già il nome della scheda: il titolo non si ripete
+  const titoloNascosto = nomiFonti.length >= 2 && nomiFonti.some((g) => chiave(g.nome) === chiave(t.nomeLatino || t.nome));
+  // sinonimi che alcune fonti portano a un altro taxon (asterisco rosso)
+  const sinonimiAltrove = new Set(altriTaxon.flatMap((a) => a.vie).map((v) => chiave(v)));
   const sinonimi = t.sinonimi || [];
   const giaInPagina = (x) => !!visti && visti.has(String(x.binomio).toLowerCase()); // la specie e' gia' una scheda di questa pagina
   const auctDaAprire = auctVersoAltre(t).filter((x) => !giaInPagina(x));
@@ -49,13 +54,18 @@ export default function Scheda({ t, apertaSubito, onElenco, onCompara, seleziona
 
   return (
     <section className="mt-6 rounded border border-gray-200 bg-white p-4">
-      <Discordanza colKey={t.colKey} daCandidati={t.daCandidati} attiva={aperta} nomeScheda={t.nomeLatino || t.nome} onNomeGiaScritto={setTitoloNascosto} />
+      <Discordanza gruppi={nomiFonti} />
       {!titoloNascosto && (
         <h2 className="text-xl">
           <NomeTaxon t={t} />
         </h2>
       )}
       {t.famiglia && <p className="mt-1 text-sm text-gray-600">{tr('sc_famiglia', { f: t.famiglia })}</p>}
+      {altriTaxon.map((a) => (
+        <p key={a.nome + '|' + a.aut} className="mt-1 text-xs text-red-600">
+          * {tr('td_altrove', { fonti: a.fonti.join(', ') })} <NomeLatino nome={a.nome} /> {a.aut}
+        </p>
+      ))}
       {((!senzaElenchi && (elevate.length > 0 || figli.length > 0 || auctDaAprire.length > 0)) || onCompara) && (
         <div className="mt-3 flex flex-wrap gap-2">
           {onCompara && (
@@ -135,6 +145,7 @@ export default function Scheda({ t, apertaSubito, onElenco, onCompara, seleziona
             {sinonimi.map((x) => (
               <li key={x.nomeCompleto}>
                 <span className="italic">{nomeConRango(x.nome || x.nomeCompleto, x.rango)}</span> {x.autore}
+                {sinonimiAltrove.has(chiave(x.nomeCompleto || x.nome)) && <span className="text-red-600"> *</span>}
                 <span className="text-gray-500">{etichettaStato(x)}</span>
               </li>
             ))}
@@ -152,7 +163,52 @@ export default function Scheda({ t, apertaSubito, onElenco, onCompara, seleziona
         </button>
       )}
 
+      {altriTaxon.map((a) => (
+        <AltroTaxon key={'altro-' + a.nome + '|' + a.aut} a={a} colKeyQui={t.colKey} onElenco={onElenco} onCompara={onCompara} />
+      ))}
+
     </section>
+  );
+}
+
+// Scheda CHIUSA di un altro taxon, a cui alcuni sinonimi portano secondo certe fonti: nome, famiglia, chi lo accetta e il pulsante per aprirla
+function AltroTaxon({ a, colKeyQui, onElenco, onCompara }) {
+  const { tr } = useLingua();
+  const [stato, setStato] = useState('chiusa'); // chiusa | carico | aperta | stessa | manca
+  const [taxa, setTaxa] = useState([]);
+  async function apri() {
+    setStato('carico');
+    try {
+      const r = await fetch('/api/cerca?esatto=1&q=' + encodeURIComponent(a.nome + (a.aut ? ' ' + a.aut : '')));
+      const d = await r.json();
+      const trovati = d.trovato ? d.taxa || [] : [];
+      if (!trovati.length) return setStato('manca');
+      if (trovati.every((x) => x.colKey === colKeyQui)) return setStato('stessa'); // per il Catalogue of Life e' la scheda che sta gia' qui sopra
+      setTaxa(trovati);
+      setStato('aperta');
+    } catch (e) {
+      setStato('manca');
+    }
+  }
+  if (stato === 'aperta') {
+    return taxa.map((x) => <Scheda key={x.colKey} t={x} apertaSubito onElenco={onElenco} onCompara={onCompara} />);
+  }
+  return (
+    <div className="mt-4 rounded border border-gray-300 bg-gray-50 p-3">
+      <p className="text-lg">
+        <NomeLatino nome={a.nome} /> <span className="text-gray-600">{a.aut}</span>
+      </p>
+      {a.fam && <p className="text-sm text-gray-600">{tr('sc_famiglia', { f: a.fam })}</p>}
+      <p className="text-xs text-gray-600">{tr('td_accettato', { lista: a.fonti.join(', ') })}</p>
+      {stato === 'chiusa' && (
+        <button type="button" onClick={apri} className="mt-2 rounded border border-green-800 px-3 py-1 text-sm text-green-800">
+          {tr('td_apri')}
+        </button>
+      )}
+      {stato === 'carico' && <p className="mt-2 text-sm text-gray-500">{tr('td_carico')}</p>}
+      {stato === 'stessa' && <p className="mt-2 text-sm text-gray-500">{tr('td_stessa')}</p>}
+      {stato === 'manca' && <p className="mt-2 text-sm text-gray-500">{tr('td_nonscheda')}</p>}
+    </div>
   );
 }
 

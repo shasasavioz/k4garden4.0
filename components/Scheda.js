@@ -36,6 +36,7 @@ export function auctVersoAltre(t) {
 export default function Scheda({ t, apertaSubito, onElenco, onCompara, selezionata, senzaElenchi, visti }) {
   const { tr, tj } = useLingua();
   const [aperta, setAperta] = useState(apertaSubito);
+  const [titoloNascosto, setTitoloNascosto] = useState(false); // il riquadro «Trattamento discordante» scrive già il nome della scheda
   const sinonimi = t.sinonimi || [];
   const giaInPagina = (x) => !!visti && visti.has(String(x.binomio).toLowerCase()); // la specie e' gia' una scheda di questa pagina
   const auctDaAprire = auctVersoAltre(t).filter((x) => !giaInPagina(x));
@@ -48,13 +49,13 @@ export default function Scheda({ t, apertaSubito, onElenco, onCompara, seleziona
 
   return (
     <section className="mt-6 rounded border border-gray-200 bg-white p-4">
-      <Discordanza colKey={t.colKey} daCandidati={t.daCandidati} attiva={aperta} />
-      <h2 className="text-xl">
-        <NomeTaxon t={t} />
-      </h2>
-      <p className="mt-1 text-sm text-gray-600">
-        {t.rango?.toLowerCase()} · {t.famiglia}
-      </p>
+      <Discordanza colKey={t.colKey} daCandidati={t.daCandidati} attiva={aperta} nomeScheda={t.nomeLatino || t.nome} onNomeGiaScritto={setTitoloNascosto} />
+      {!titoloNascosto && (
+        <h2 className="text-xl">
+          <NomeTaxon t={t} />
+        </h2>
+      )}
+      {t.famiglia && <p className="mt-1 text-sm text-gray-600">{tr('sc_famiglia', { f: t.famiglia })}</p>}
       {((!senzaElenchi && (elevate.length > 0 || figli.length > 0 || auctDaAprire.length > 0)) || onCompara) && (
         <div className="mt-3 flex flex-wrap gap-2">
           {onCompara && (

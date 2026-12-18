@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useLingua } from '../lib/i18n';
-import { raggruppa } from '../lib/trattamento';
+import { raggruppa, chiave } from '../lib/trattamento';
 
 // Nome latino con le parti in corsivo e il rango (subsp., var., f.) in tondo
 function NomeLatino({ nome }) {
@@ -20,7 +20,7 @@ function NomeLatino({ nome }) {
 // "Trattamento discordante": se le fonti (Catalogue of Life, GBIF Backbone, WFO, WCVP) non accettano lo stesso nome,
 // in cima alla scheda si scrive ogni nome accettato con l'autore e, sotto, chi lo accetta. Se concordano non compare niente.
 // Se una fonte non risponde non si dice niente; la scheda sotto resta come prima.
-export default function Discordanza({ colKey, daCandidati, attiva }) {
+export default function Discordanza({ colKey, daCandidati, attiva, nomeScheda, onNomeGiaScritto }) {
   const { tr } = useLingua();
   const [gruppi, setGruppi] = useState([]);
   const altri = (daCandidati || []).filter(Boolean).join('|');
@@ -50,6 +50,12 @@ export default function Discordanza({ colKey, daCandidati, attiva }) {
       vivo = false;
     };
   }, [colKey, altri, attiva]);
+
+  // se il nome della scheda è già scritto nel riquadro, il titolo della scheda non si ripete
+  const nomeGiaScritto = gruppi.length >= 2 && !!nomeScheda && gruppi.some((g) => chiave(g.nome) === chiave(nomeScheda));
+  useEffect(() => {
+    if (onNomeGiaScritto) onNomeGiaScritto(nomeGiaScritto);
+  }, [nomeGiaScritto, onNomeGiaScritto]);
 
   if (gruppi.length < 2) return null;
   return (

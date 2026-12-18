@@ -5,7 +5,7 @@
 //   aggiungi &altri=Nome Autore|Altro nome Autore per guardare anche altri nomi; &rifai=1 per ignorare le risposte salvate
 import { NextResponse } from 'next/server';
 import { supabaseServer } from '../../../lib/supabase-server';
-import { pareriDeiNomi, senzaDoppi, daEtichetta, chiave, raggruppa, spezza } from '../../../lib/trattamento';
+import { pareriDeiNomi, senzaDoppi, daEtichetta, scomponi, spezza } from '../../../lib/trattamento';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -47,13 +47,13 @@ export async function GET(req) {
 
   // i nomi che portano a questa scheda (hanno gia' il loro autore), poi tutti i sinonimi
   const altri = String(p.get('altri') || '').split('|').map(daEtichetta).filter(Boolean);
-  const elenco = senzaDoppi([{ nome, aut: autore }, ...altri, ...sinonimi]);
+  const elenco = senzaDoppi([{ nome, aut: autore, ruolo: 'nome' }, ...altri.map((x) => ({ ...x, ruolo: 'nome' })), ...sinonimi.map((x) => ({ ...x, ruolo: 'sinonimo' }))]);
   const lotto = elenco.slice(da, da + LOTTO);
 
   try {
     const pareri = await pareriDeiNomi(sb, lotto, { rifai, fine });
     const dopo = da + LOTTO < elenco.length ? da + LOTTO : null;
-    return NextResponse.json({ nome, autore, totale: elenco.length, da, prossimo: dopo, guardati: lotto.map((x) => `${x.nome} ${x.aut}`.trim()), pareri, gruppi: raggruppa(pareri), discordante: raggruppa(pareri).length >= 2 });
+    return NextResponse.json({ nome, autore, totale: elenco.length, da, prossimo: dopo, guardati: lotto.map((x) => `${x.nome} ${x.aut}`.trim()), pareri, ...scomponi(pareri) });
   } catch (e) {
     return NextResponse.json({ pareri: [], totale: elenco.length, da, prossimo: null }); // in silenzio: la scheda resta com'e'
   }

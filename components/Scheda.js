@@ -39,9 +39,10 @@ export default function Scheda({ t, apertaSubito, onElenco, onCompara, seleziona
   const [aperta, setAperta] = useState(apertaSubito);
   const { gruppi: nomiFonti, altri: altriTaxon } = useTrattamento(t.colKey, t.daCandidati, aperta);
   // il riquadro «Trattamento discordante» scrive già il nome della scheda: il titolo non si ripete
-  // (solo se il riquadro scrive ESATTAMENTE lo stesso nome: la sottospecie nominale e la sua specie non sono la stessa scheda)
-  const nomeEsatto = (x) => String(x || '').toLowerCase().replace(/\s+/g, ' ').trim();
-  const titoloNascosto = nomiFonti.length >= 2 && nomiFonti.some((g) => nomeEsatto(g.nome) === nomeEsatto(t.nomeLatino || t.nome));
+  // il nome della scheda si scrive nel riquadro con il SUO nome (una sottospecie nominale non diventa il nome della specie), e il titolo non si ripete
+  const nomeScheda = t.nomeLatino || t.nome;
+  const gruppiRiquadro = nomiFonti.map((g) => (chiave(g.nome) === chiave(nomeScheda) ? { ...g, nome: nomeScheda } : g));
+  const titoloNascosto = gruppiRiquadro.length >= 2 && gruppiRiquadro.some((g) => g.nome === nomeScheda);
   // sinonimi che alcune fonti portano a un altro taxon (asterisco rosso)
   const sinonimiAltrove = new Set(altriTaxon.flatMap((a) => a.vie).map((v) => chiave(v)));
   const sinonimi = t.sinonimi || [];
@@ -56,7 +57,7 @@ export default function Scheda({ t, apertaSubito, onElenco, onCompara, seleziona
 
   return (
     <section className="mt-6 rounded border border-gray-200 bg-white p-4">
-      <Discordanza gruppi={nomiFonti} />
+      <Discordanza gruppi={gruppiRiquadro} />
       {!titoloNascosto && (
         <h2 className="text-xl">
           <NomeTaxon t={t} />

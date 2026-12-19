@@ -170,6 +170,20 @@ export default function Scheda({ t, apertaSubito, onElenco, onCompara, seleziona
         </button>
       )}
 
+      {/* prova: scheda chiusa per ogni altro nome del riquadro, quello che una fonte accetta e il Catalogue of Life no (il pulsante «Apri» arriva dopo) */}
+      {gruppiRiquadro.length >= 2 &&
+        gruppiRiquadro
+          .filter((g) => chiave(g.nome) !== chiaveScheda)
+          .map((g) => (
+            <div key={'fonte-' + g.nome + '|' + g.aut} className="mt-4 rounded border border-gray-300 bg-gray-50 p-3">
+              <p className="text-lg">
+                <NomeLatino nome={g.nome} /> <span className="text-gray-600">{g.aut}</span>
+              </p>
+              {g.fam && <p className="text-sm text-gray-600">{tr('sc_famiglia', { f: g.fam })}</p>}
+              <p className="text-xs text-gray-600">{tr('td_accettato', { lista: g.fonti.join(', ') })}</p>
+            </div>
+          ))}
+
       {altriTaxon.map((a) => (
         <AltroTaxon key={'altro-' + a.nome + '|' + a.aut} a={a} colKeyQui={t.colKey} onElenco={onElenco} onCompara={onCompara} />
       ))}

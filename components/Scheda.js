@@ -37,7 +37,11 @@ export function auctVersoAltre(t) {
 export default function Scheda({ t, apertaSubito, onElenco, onCompara, selezionata, senzaElenchi, visti }) {
   const { tr, tj } = useLingua();
   const [aperta, setAperta] = useState(apertaSubito);
-  const { gruppi: nomiFonti, altri: altriTaxon } = useTrattamento(t.colKey, t.daCandidati, aperta);
+  const { gruppi: gruppiBase, altri: altriBase } = useTrattamento(t.colKey, t.daCandidati, aperta);
+  // un nome che nasce da un sinonimo ma e' LO STESSO nome della scheda (cambia solo l'autore di combinazione) non e' un altro taxon: va nel riquadro, non in riga rossa
+  const chiaveScheda = chiave(t.nomeLatino || t.nome);
+  const nomiFonti = [...gruppiBase, ...altriBase.filter((a) => chiave(a.nome) === chiaveScheda)];
+  const altriTaxon = altriBase.filter((a) => chiave(a.nome) !== chiaveScheda);
   // il riquadro «Trattamento discordante» scrive già il nome della scheda: il titolo non si ripete
   // il nome della scheda si scrive nel riquadro con il SUO nome (una sottospecie nominale non diventa il nome della specie), e il titolo non si ripete
   const nomeScheda = t.nomeLatino || t.nome;

@@ -46,7 +46,7 @@ export default function Scheda({ t, apertaSubito, onElenco, onCompara, seleziona
   // il nome della scheda si scrive nel riquadro con il SUO nome (una sottospecie nominale non diventa il nome della specie), e il titolo non si ripete
   const nomeScheda = t.nomeLatino || t.nome;
   const gruppiRiquadro = nomiFonti.map((g) => (chiave(g.nome) === chiave(nomeScheda) ? { ...g, nome: nomeScheda } : g));
-  const titoloNascosto = gruppiRiquadro.length >= 2 && gruppiRiquadro.some((g) => g.nome === nomeScheda);
+  const titoloNascosto = false; // il titolo della scheda resta sempre: il riquadro dice che ogni nome ha la sua scheda
   // sinonimi che alcune fonti portano a un altro taxon (asterisco rosso)
   const sinonimiAltrove = new Set(altriTaxon.flatMap((a) => a.vie).map((v) => chiave(v)));
   const sinonimi = t.sinonimi || [];

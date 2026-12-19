@@ -192,7 +192,7 @@ export default function Home() {
             {tr('compara_due')}
           </button>
           <h2 className="mt-4 text-lg">
-            {(vista.genere === 'elevate' ? tr('t_elevate') : vista.genere === 'auct' ? tr('t_auct') : tr('t_figli')) + ' · '}
+            {(vista.genere === 'tutte' ? tr('t_tutte') : vista.genere === 'elevate' ? tr('t_elevate') : vista.genere === 'auct' ? tr('t_auct') : tr('t_figli')) + ' · '}
             <span className="italic">{vista.padre.nomeLatino || vista.padre.nome}</span>
           </h2>
           {vista.genere === 'elevate' && (vista.padre.figli || []).length > 0 && (

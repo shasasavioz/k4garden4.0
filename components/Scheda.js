@@ -193,6 +193,20 @@ function AltroTaxon({ a, colKeyQui, onElenco, onCompara }) {
       setStato('manca');
     }
   }
+  // «Compara» anche sulla scheda chiusa: si prende il taxon senza aprire la scheda
+  const [attesa, setAttesa] = useState(false);
+  async function compara() {
+    setAttesa(true);
+    try {
+      const r = await fetch('/api/cerca?esatto=1&q=' + encodeURIComponent(a.nome + (a.aut ? ' ' + a.aut : '')));
+      const d = await r.json();
+      const primo = d.trovato ? (d.taxa || [])[0] : null;
+      if (primo && onCompara) onCompara(primo);
+    } catch (e) {
+      // senza risposta non si fa nulla: si può riprovare
+    }
+    setAttesa(false);
+  }
   if (stato === 'aperta') {
     return taxa.map((x) => <Scheda key={x.colKey} t={x} apertaSubito onElenco={onElenco} onCompara={onCompara} />);
   }
@@ -204,9 +218,16 @@ function AltroTaxon({ a, colKeyQui, onElenco, onCompara }) {
       {a.fam && <p className="text-sm text-gray-600">{tr('sc_famiglia', { f: a.fam })}</p>}
       <p className="text-xs text-gray-600">{tr('td_accettato', { lista: a.fonti.join(', ') })}</p>
       {stato === 'chiusa' && (
-        <button type="button" onClick={apri} className="mt-2 rounded border border-green-800 px-3 py-1 text-sm text-green-800">
-          {tr('td_apri')}
-        </button>
+        <div className="mt-2 flex flex-wrap gap-2">
+          {onCompara && (
+            <button type="button" onClick={compara} disabled={attesa} className="rounded border border-gray-400 px-3 py-1 text-sm font-semibold text-gray-700 hover:border-amber-500">
+              {attesa ? tr('td_carico') : tr('compara')}
+            </button>
+          )}
+          <button type="button" onClick={apri} className="rounded border border-green-800 px-3 py-1 text-sm text-green-800">
+            {tr('td_apri')}
+          </button>
+        </div>
       )}
       {stato === 'carico' && <p className="mt-2 text-sm text-gray-500">{tr('td_carico')}</p>}
       {stato === 'stessa' && <p className="mt-2 text-sm text-gray-500">{tr('td_stessa')}</p>}

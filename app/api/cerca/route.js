@@ -185,6 +185,20 @@ export async function GET(richiesta) {
 
   if (!taxa.length) {
     return NextResponse.json({ cercato: q, infoNome, trovato: false, taxa: [], candidati, nota: 'COL XR non ha una corrispondenza esatta.' });
+      // una sottospecie nominale (es. Matthiola fruticulosa subsp. fruticulosa) e la sua specie sono la stessa scheda:
+  // i nomi che portavano alla sottospecie nominale passano alla scheda della specie. Se si cerca proprio la sottospecie (subsp./var./f.) non si fonde.
+  if (!/\b(subsp|ssp|var|f)\.?\s/i.test(q)) {
+    for (const [cod, a] of [...perCodice.entries()]) {
+      const m = String(a.nomeLatino || a.nome || '').match(/^(\S+ \S+) (?:subsp|var|f)\. (\S+)$/);
+      if (!m || m[2] !== m[1].split(' ')[1]) continue;
+      const sp = [...perCodice.values()].find((x) => String(x.nomeLatino || x.nome || '') === m[1]);
+      if (!sp || sp === a) continue;
+      sp.daCandidati.push(...(a.daCandidati || []));
+      sp.principale = sp.principale || a.principale;
+      perCodice.delete(cod);
+    }
+    taxa = [...perCodice.values()];
+  }
   }
 
   // sinonimi di ciascun taxon accettato

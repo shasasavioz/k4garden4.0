@@ -81,8 +81,8 @@ export default function Scheda({ t, apertaSubito, onElenco, onCompara, seleziona
             </button>
           )}
           {!senzaElenchi && elevate.length > 0 && (
-            <button type="button" onClick={() => onElenco(t, 'elevate')} className="rounded bg-green-800 px-3 py-1.5 text-sm text-white hover:bg-green-700">
-              {tr('sc_elevate', { n: elevate.length })}
+            <button type="button" onClick={() => onElenco(t, 'tutte')} className="rounded bg-green-800 px-3 py-1.5 text-sm text-white hover:bg-green-700">
+              {tr('sc_tutte', { n: elevate.length + figli.length })}
             </button>
           )}
           {!senzaElenchi && auctDaAprire.length > 0 && (
@@ -90,7 +90,7 @@ export default function Scheda({ t, apertaSubito, onElenco, onCompara, seleziona
               {tr('sc_auct', { n: auctDaAprire.length })}
             </button>
           )}
-          {!senzaElenchi && figli.length > 0 && (
+          {!senzaElenchi && elevate.length === 0 && figli.length > 0 && (
             <button type="button" onClick={() => onElenco(t, 'figli')} className="rounded bg-green-800 px-3 py-1.5 text-sm text-white hover:bg-green-700">
               {(() => { const c = contaFigli(figli); return tr(chiaveFigli('sc_figli', c), { n: figli.length, s: c.s, v: c.v }); })()}
             </button>

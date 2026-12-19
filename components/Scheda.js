@@ -39,7 +39,9 @@ export default function Scheda({ t, apertaSubito, onElenco, onCompara, seleziona
   const [aperta, setAperta] = useState(apertaSubito);
   const { gruppi: nomiFonti, altri: altriTaxon } = useTrattamento(t.colKey, t.daCandidati, aperta);
   // il riquadro «Trattamento discordante» scrive già il nome della scheda: il titolo non si ripete
-  const titoloNascosto = nomiFonti.length >= 2 && nomiFonti.some((g) => chiave(g.nome) === chiave(t.nomeLatino || t.nome));
+  // (solo se il riquadro scrive ESATTAMENTE lo stesso nome: la sottospecie nominale e la sua specie non sono la stessa scheda)
+  const nomeEsatto = (x) => String(x || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  const titoloNascosto = nomiFonti.length >= 2 && nomiFonti.some((g) => nomeEsatto(g.nome) === nomeEsatto(t.nomeLatino || t.nome));
   // sinonimi che alcune fonti portano a un altro taxon (asterisco rosso)
   const sinonimiAltrove = new Set(altriTaxon.flatMap((a) => a.vie).map((v) => chiave(v)));
   const sinonimi = t.sinonimi || [];

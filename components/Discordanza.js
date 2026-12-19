@@ -61,6 +61,7 @@ export default function Discordanza({ gruppi }) {
   return (
     <div className="mb-3 rounded border border-amber-300 bg-amber-50 p-3">
       <p className="text-sm font-semibold text-amber-900">{tr('td_titolo')}</p>
+      <p className="text-xs text-amber-900">{tr('td_schede')}</p>
       {gruppi.map((g) => (
         <div key={g.nome + '|' + g.aut} className="mt-2">
           <p className="text-lg">

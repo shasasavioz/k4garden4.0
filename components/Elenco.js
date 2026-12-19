@@ -7,7 +7,7 @@ import { useLingua } from '../lib/i18n';
 // Pagina con le schede COMPLETE di tutte le specie elevate (o di tutte le sottospecie e varietà) di un taxon.
 // Le schede si preparano una dopo l'altra (3 alla volta) e compaiono man mano.
 export default function Elenco({ genere, padre, onElenco, onCompara, selezione }) {
-  const voci = (genere === 'elevate' ? padre.elevate : genere === 'auct' ? auctVersoAltre(padre).map((x) => ({ nome: x.binomio })) : padre.figli) || [];
+  const voci = (genere === 'tutte' ? [...(padre.figli || []), ...(padre.elevate || [])] : genere === 'elevate' ? padre.elevate : genere === 'auct' ? auctVersoAltre(padre).map((x) => ({ nome: x.binomio })) : padre.figli) || [];
   const { tr } = useLingua();
   const [risultati, setRisultati] = useState({});
 
@@ -59,14 +59,14 @@ export default function Elenco({ genere, padre, onElenco, onCompara, selezione }
           {tr('el_prep', { f: fatte, n: voci.length })}
         </p>
       )}
-      {genere !== 'figli' && (
+{genere !== 'figli' && genere !== 'tutte' && (
         <>
           <p className="mt-6 text-xs font-semibold uppercase tracking-wide text-gray-500">{tr('el_cercata')}</p>
           <Scheda key={'padre-' + padre.colKey} t={padre} apertaSubito onElenco={onElenco} onCompara={onCompara} selezionata={selezione?.colKey === padre.colKey} senzaElenchi />
         </>
       )}
       <p className={(genere === 'figli' ? 'mt-6' : 'mt-8') + ' text-xs font-semibold uppercase tracking-wide text-gray-500'}>
-        {genere === 'elevate' ? tr('t_elevate') : genere === 'auct' ? tr('el_auct_head') : tr('t_figli')}
+        {genere === 'tutte' ? tr('t_tutte') : genere === 'elevate' ? tr('t_elevate') : genere === 'auct' ? tr('el_auct_head') : tr('t_figli')}
       </p>
       {schede.map(({ t, chiave }, indice) => (
         <Scheda key={chiave} t={t} apertaSubito={indice < SCHEDE_SUBITO || t.caratteriPronti > 0} onElenco={onElenco} onCompara={onCompara} selezionata={selezione?.colKey === t.colKey} />

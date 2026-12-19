@@ -183,9 +183,7 @@ export async function GET(richiesta) {
     taxa = [...perCodice.values()];
   }
 
-  if (!taxa.length) {
-    return NextResponse.json({ cercato: q, infoNome, trovato: false, taxa: [], candidati, nota: 'COL XR non ha una corrispondenza esatta.' });
-      // una sottospecie nominale (es. Matthiola fruticulosa subsp. fruticulosa) e la sua specie sono la stessa scheda:
+   // una sottospecie nominale (es. Matthiola fruticulosa subsp. fruticulosa) e la sua specie sono la stessa scheda:
   // i nomi che portavano alla sottospecie nominale passano alla scheda della specie. Se si cerca proprio la sottospecie (subsp./var./f.) non si fonde.
   if (!/\b(subsp|ssp|var|f)\.?\s/i.test(q)) {
     for (const [cod, a] of [...perCodice.entries()]) {
@@ -199,8 +197,11 @@ export async function GET(richiesta) {
     }
     taxa = [...perCodice.values()];
   }
-  }
 
+  if (!taxa.length) {
+    return NextResponse.json({ cercato: q, infoNome, trovato: false, taxa: [], candidati, nota: 'COL XR non ha una corrispondenza esatta.' });
+  }
+  
   // sinonimi di ciascun taxon accettato
   const conSinonimi = await aGruppi(taxa, 5, async (t) => {
     const binomio = String(t.nome || '').split(/\s+/).slice(0, 2).join(' ');

@@ -67,7 +67,7 @@ export default function Scheda({ t, apertaSubito, onElenco, onCompara, seleziona
   const auctDaAprire = auctVersoAltre(t).filter((x) => !giaInPagina(x));
   const figli = t.figli || [];
   const elevate = t.elevate || [];
-  const etichette = (t.daCandidati || []).filter((e) => String(e).replace(/ \(sinonimo secondo GBIF Backbone\)$/, '') !== t.nomeCompleto); // non ripetere il nome della scheda stessa
+  const etichette = (t.daCandidati || []).filter((e) => String(e).replace(/ \(sinonimo secondo (?:GBIF Backbone|WCVP \(Kew\))\)$/, '') !== t.nomeCompleto); // non ripetere il nome della scheda stessa
   const daCercare = sinonimi.filter((x) => x.cercabile).map((x) => x.nome).slice(0, MASSIMO_SINONIMI_CERCATI);
   const etichettaStato = (x) =>
     x.stato === 'MISAPPLIED' ? tr('st_misapplied') : x.stato === 'AMBIGUOUS_SYNONYM' ? tr('st_ambiguous') : x.stato === 'PROPARTE_SYNONYM' ? tr('st_proparte') : '';

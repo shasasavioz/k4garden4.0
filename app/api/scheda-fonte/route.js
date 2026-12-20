@@ -1,6 +1,6 @@
-// K4Garden 4.0 - SCHEDA «SECONDO UNA FONTE»: un nome che il Catalogue of Life non accetta ma GBIF Backbone o WCVP si' (es. Matthiola tristis Decne. ex Boiss.).
+// K4Garden 4.0 - SCHEDA «SECONDO UNA FONTE»: un nome che il Catalogue of Life non accetta ma WCVP (Kew) si' (es. Matthiola tristis Decne. ex Boiss.).
 // Si crea (o si aggiorna) una riga in "taxa" con il codice IPNI del nome ("IPNI-295165-1"; se IPNI non lo trova "GBIF-<chiave>") e con i SOLI sinonimi che quella fonte gli attribuisce.
-//   https://k4garden40-8dxq.vercel.app/api/scheda-fonte?nome=Matthiola tristis&autore=Decne. ex Boiss.&fonti=GBIF Backbone
+//   https://k4garden40-8dxq.vercel.app/api/scheda-fonte?nome=Matthiola tristis&autore=Decne. ex Boiss.&fonti=WCVP (Kew)
 // Risposta come /api/cerca: { trovato, taxa: [ taxon ] }. Errori: mai a vuoto, la scheda chiusa resta com'e'.
 import { NextResponse } from 'next/server';
 import { supabaseServer } from '../../../lib/supabase-server';
@@ -10,7 +10,6 @@ export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
 const DATASET = {
-  'GBIF Backbone': 'd7dddbf4-2cf0-4f39-9b2a-bb099caae36c',
   'WCVP (Kew)': 'f382f0ce-323a-4091-bb9f-add557f3a9a2',
 };
 
@@ -39,9 +38,11 @@ export async function GET(req) {
   const autore = (p.get('autore') || '').trim();
   const fonti = (p.get('fonti') || '').split(',').map((x) => x.trim()).filter((x) => DATASET[x]);
   if (nome.length < 3) return NextResponse.json({ trovato: false, taxa: [] });
-  const elenco = fonti.length ? fonti : Object.keys(DATASET);
+  // si interrogano SOLO le fonti che accettano quel nome (quelle passate in &fonti=): le altre non hanno niente da dire su questa scheda
+  const elenco = fonti;
+  if (!elenco.length) return NextResponse.json({ trovato: false, taxa: [], nota: 'nessuna fonte indicata' });
 
-  // 1) il nome accettato dalla fonte (prima GBIF Backbone, poi WCVP)
+  // 1) il nome accettato dalla fonte (oggi solo WCVP)
   let voce = null;
   let fonte = null;
   const binomio = nome.replace(/\s+(subsp|ssp|var|f)\.?\s+/i, ' ');

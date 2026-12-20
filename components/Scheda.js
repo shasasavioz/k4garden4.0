@@ -60,7 +60,7 @@ export default function Scheda({ t, apertaSubito, onElenco, onCompara, seleziona
     x.stato === 'MISAPPLIED' ? tr('st_misapplied') : x.stato === 'AMBIGUOUS_SYNONYM' ? tr('st_ambiguous') : x.stato === 'PROPARTE_SYNONYM' ? tr('st_proparte') : '';
 
   return (
-    <section className={'mt-6 rounded border p-4 ' + (tinta === 'rossa' ? 'border-red-300 bg-red-50' : gruppiRiquadro.length >= 2 ? 'border-amber-300 bg-amber-50' : 'border-gray-200 bg-white')}>
+    <section className={'mt-6 rounded border p-4 ' + (tinta === 'rossa' ? 'border-red-300 bg-red-50' : tinta === 'gialla' || gruppiRiquadro.length >= 2 ? 'border-amber-300 bg-amber-50' : 'border-gray-200 bg-white')}>
       <Discordanza gruppi={gruppiRiquadro} />
       {!titoloNascosto && (
         <h2 className="text-xl">
@@ -147,7 +147,7 @@ export default function Scheda({ t, apertaSubito, onElenco, onCompara, seleziona
       )}
       {sinonimi.length > 0 && (
         <details className="mt-2 text-sm text-gray-700">
-          <summary className="cursor-pointer">{tr(sinonimi.every((x) => x.fonte === 'GBIF Backbone') ? 'sc_sinonimi_bb' : 'sc_sinonimi', { n: sinonimi.length })}</summary>
+          <summary className="cursor-pointer">{t.secondo ? tr('sc_sinonimi_fonte', { fonte: t.secondo, n: sinonimi.length }) : tr(sinonimi.every((x) => x.fonte === 'GBIF Backbone') ? 'sc_sinonimi_bb' : 'sc_sinonimi', { n: sinonimi.length })}</summary>
           <ul className="mt-1 list-disc pl-5">
             {sinonimi.map((x) => (
               <li key={x.nomeCompleto}>
@@ -170,18 +170,12 @@ export default function Scheda({ t, apertaSubito, onElenco, onCompara, seleziona
         </button>
       )}
 
-      {/* prova: scheda chiusa per ogni altro nome del riquadro, quello che una fonte accetta e il Catalogue of Life no (il pulsante «Apri» arriva dopo) */}
+      {/* una scheda chiusa per ogni altro nome del riquadro: quello che una fonte accetta e il Catalogue of Life no */}
       {gruppiRiquadro.length >= 2 &&
         gruppiRiquadro
           .filter((g) => chiave(g.nome) !== chiaveScheda)
           .map((g) => (
-            <div key={'fonte-' + g.nome + '|' + g.aut} className="mt-4 rounded border border-amber-300 bg-amber-50 p-3">
-              <p className="text-lg">
-                <NomeLatino nome={g.nome} /> <span className="text-gray-600">{g.aut}</span>
-              </p>
-              {g.fam && <p className="text-sm text-gray-600">{tr('sc_famiglia', { f: g.fam })}</p>}
-              <p className="text-xs text-gray-600">{tr('td_accettato', { lista: g.fonti.join(', ') })}</p>
-            </div>
+            <AltroTaxon key={'fonte-' + g.nome + '|' + g.aut} a={g} tinta="gialla" colKeyQui={t.colKey} onElenco={onElenco} onCompara={onCompara} />
           ))}
 
       {altriTaxon.map((a) => (
@@ -193,14 +187,18 @@ export default function Scheda({ t, apertaSubito, onElenco, onCompara, seleziona
 }
 
 // Scheda CHIUSA di un altro taxon, a cui alcuni sinonimi portano secondo certe fonti: nome, famiglia, chi lo accetta e il pulsante per aprirla
-function AltroTaxon({ a, colKeyQui, onElenco, onCompara }) {
+function AltroTaxon({ a, colKeyQui, onElenco, onCompara, tinta = 'rossa' }) {
   const { tr } = useLingua();
   const [stato, setStato] = useState('chiusa'); // chiusa | carico | aperta | stessa | manca
   const [taxa, setTaxa] = useState([]);
+  // un nome che il Catalogue of Life accetta si apre con la sua scheda; uno che accettano solo altre fonti, con la scheda «secondo quella fonte»
+  const indirizzo = a.fonti.includes('Catalogue of Life')
+    ? '/api/cerca?esatto=1&q=' + encodeURIComponent(a.nome + (a.aut ? ' ' + a.aut : ''))
+    : '/api/scheda-fonte?nome=' + encodeURIComponent(a.nome) + '&autore=' + encodeURIComponent(a.aut || '') + '&fonti=' + encodeURIComponent(a.fonti.join(','));
   async function apri() {
     setStato('carico');
     try {
-      const r = await fetch('/api/cerca?esatto=1&q=' + encodeURIComponent(a.nome + (a.aut ? ' ' + a.aut : '')));
+      const r = await fetch(indirizzo);
       const d = await r.json();
       const trovati = d.trovato ? d.taxa || [] : [];
       if (!trovati.length) return setStato('manca');
@@ -216,7 +214,7 @@ function AltroTaxon({ a, colKeyQui, onElenco, onCompara }) {
   async function compara() {
     setAttesa(true);
     try {
-      const r = await fetch('/api/cerca?esatto=1&q=' + encodeURIComponent(a.nome + (a.aut ? ' ' + a.aut : '')));
+      const r = await fetch(indirizzo);
       const d = await r.json();
       const primo = d.trovato ? (d.taxa || [])[0] : null;
       if (primo && onCompara) onCompara(primo);
@@ -226,10 +224,10 @@ function AltroTaxon({ a, colKeyQui, onElenco, onCompara }) {
     setAttesa(false);
   }
   if (stato === 'aperta') {
-    return taxa.map((x) => <Scheda key={x.colKey} t={x} apertaSubito tinta="rossa" onElenco={onElenco} onCompara={onCompara} />);
+    return taxa.map((x) => <Scheda key={x.colKey} t={x} apertaSubito tinta={tinta} onElenco={onElenco} onCompara={onCompara} />);
   }
   return (
-    <div className="mt-4 rounded border border-red-300 bg-red-50 p-3">
+    <div className={'mt-4 rounded border p-3 ' + (tinta === 'gialla' ? 'border-amber-300 bg-amber-50' : 'border-red-300 bg-red-50')}>
       <p className="text-lg">
         <NomeLatino nome={a.nome} /> <span className="text-gray-600">{a.aut}</span>
       </p>

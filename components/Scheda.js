@@ -34,7 +34,7 @@ export function auctVersoAltre(t) {
 }
 
 // Una scheda. Quelle "aperta" mostrano subito i caratteri; le altre hanno un pulsante che li prepara quando serve.
-export default function Scheda({ t, apertaSubito, onElenco, onCompara, selezionata, senzaElenchi, visti }) {
+export default function Scheda({ t, apertaSubito, onElenco, onCompara, selezionata, senzaElenchi, visti, tinta }) {
   const { tr, tj } = useLingua();
   const [aperta, setAperta] = useState(apertaSubito);
   const { gruppi: gruppiBase, altri: altriBase } = useTrattamento(t.colKey, t.daCandidati, aperta);
@@ -60,7 +60,7 @@ export default function Scheda({ t, apertaSubito, onElenco, onCompara, seleziona
     x.stato === 'MISAPPLIED' ? tr('st_misapplied') : x.stato === 'AMBIGUOUS_SYNONYM' ? tr('st_ambiguous') : x.stato === 'PROPARTE_SYNONYM' ? tr('st_proparte') : '';
 
   return (
-    <section className="mt-6 rounded border border-gray-200 bg-white p-4">
+    <section className={'mt-6 rounded border p-4 ' + (tinta === 'rossa' ? 'border-red-300 bg-red-50' : gruppiRiquadro.length >= 2 ? 'border-amber-300 bg-amber-50' : 'border-gray-200 bg-white')}>
       <Discordanza gruppi={gruppiRiquadro} />
       {!titoloNascosto && (
         <h2 className="text-xl">
@@ -175,7 +175,7 @@ export default function Scheda({ t, apertaSubito, onElenco, onCompara, seleziona
         gruppiRiquadro
           .filter((g) => chiave(g.nome) !== chiaveScheda)
           .map((g) => (
-            <div key={'fonte-' + g.nome + '|' + g.aut} className="mt-4 rounded border border-gray-300 bg-gray-50 p-3">
+            <div key={'fonte-' + g.nome + '|' + g.aut} className="mt-4 rounded border border-amber-300 bg-amber-50 p-3">
               <p className="text-lg">
                 <NomeLatino nome={g.nome} /> <span className="text-gray-600">{g.aut}</span>
               </p>
@@ -226,10 +226,10 @@ function AltroTaxon({ a, colKeyQui, onElenco, onCompara }) {
     setAttesa(false);
   }
   if (stato === 'aperta') {
-    return taxa.map((x) => <Scheda key={x.colKey} t={x} apertaSubito onElenco={onElenco} onCompara={onCompara} />);
+    return taxa.map((x) => <Scheda key={x.colKey} t={x} apertaSubito tinta="rossa" onElenco={onElenco} onCompara={onCompara} />);
   }
   return (
-    <div className="mt-4 rounded border border-gray-300 bg-gray-50 p-3">
+    <div className="mt-4 rounded border border-red-300 bg-red-50 p-3">
       <p className="text-lg">
         <NomeLatino nome={a.nome} /> <span className="text-gray-600">{a.aut}</span>
       </p>

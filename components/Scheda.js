@@ -1,7 +1,7 @@
 'use client';
 
 import { contaFigli, chiaveFigli, nomeConRango } from '../lib/etichettaFigli';
-import { useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import Caratteri from './Caratteri';
 import Discordanza, { useTrattamento, NomeLatino } from './Discordanza';
 import { chiave } from '../lib/trattamento';
@@ -35,24 +35,54 @@ export function auctVersoAltre(t) {
 }
 
 // Una scheda. Quelle "aperta" mostrano subito i caratteri; le altre hanno un pulsante che li prepara quando serve.
+// Le schede aperte in questa pagina (nome + cognomi dell'autore): una scheda chiusa non si propone se la stessa e' gia' aperta da un'altra parte
+const APERTE = new Map();
+const ASCOLTATORI = new Set();
+let VERSIONE = 0;
+const avvisa = () => {
+  VERSIONE += 1;
+  ASCOLTATORI.forEach((f) => f());
+};
+const ascolta = (f) => {
+  ASCOLTATORI.add(f);
+  return () => ASCOLTATORI.delete(f);
+};
+function registra(id) {
+  APERTE.set(id, (APERTE.get(id) || 0) + 1);
+  avvisa();
+  return () => {
+    const n = (APERTE.get(id) || 1) - 1;
+    if (n > 0) APERTE.set(id, n);
+    else APERTE.delete(id);
+    avvisa();
+  };
+}
+const idNome = (nome, aut) => chiave(nome) + '|' + cognomiAutore(aut).join(',');
+// stesso nome e stesso autore; se uno dei due non ha l'autore (una sottospecie nominale) vale il nome da solo
+const stessoId = (x, y) => {
+  const [k, c] = x.split('|');
+  const [k2, c2] = y.split('|');
+  return k === k2 && (!c || !c2 || c === c2);
+};
+const apertaInPagina = (nome, aut) => {
+  const id = idNome(nome, aut);
+  for (const altro of APERTE.keys()) if (stessoId(id, altro)) return true;
+  return false;
+};
+
 export default function Scheda({ t, apertaSubito, onElenco, onCompara, selezionata, senzaElenchi, visti, tinta, antenati = [] }) {
   const { tr, tj } = useLingua();
   const [aperta, setAperta] = useState(apertaSubito);
+  // finche' e' aperta, la scheda si segna come «gia' in pagina»: le schede chiuse dello stesso nome non si riproporranno
+  const idProprio = idNome(t.nomeLatino || t.nome, t.autore);
+  useEffect(() => (aperta ? registra(idProprio) : undefined), [aperta, idProprio]);
   const { gruppi: gruppiBase, altri: altriBase } = useTrattamento(t.colKey, t.daCandidati, aperta);
   // un nome che nasce da un sinonimo ma e' LO STESSO nome della scheda (cambia solo l'autore di combinazione) non e' un altro taxon: va nel riquadro, non in riga rossa
   const chiaveScheda = chiave(t.nomeLatino || t.nome);
   const nomiFonti = [...gruppiBase, ...altriBase.filter((a) => chiave(a.nome) === chiaveScheda)];
   // i nomi gia' aperti sopra questa scheda nella pagina (nome + cognomi dell'autore) non si riproporranno ne' in riga rossa ne' come scheda chiusa
-  const idNome = (nome, aut) => chiave(nome) + '|' + cognomiAutore(aut).join(',');
   const propri = [...antenati, idNome(t.nomeLatino || t.nome, t.autore)];
-  // stesso nome e stesso autore; se uno dei due non ha l'autore (una sottospecie nominale) vale il nome da solo
-  const giaSopra = (x) => {
-    const [k, c] = idNome(x.nome, x.aut).split('|');
-    return propri.some((p) => {
-      const [k2, c2] = p.split('|');
-      return k === k2 && (!c || !c2 || c === c2);
-    });
-  };
+  const giaSopra = (x) => propri.some((p) => stessoId(idNome(x.nome, x.aut), p));
   const altriTutti = altriBase.filter((a) => chiave(a.nome) !== chiaveScheda);
   const altriTaxon = altriTutti.filter((a) => !giaSopra(a));
   // il riquadro «Trattamento discordante» scrive già il nome della scheda: il titolo non si ripete
@@ -186,7 +216,7 @@ export default function Scheda({ t, apertaSubito, onElenco, onCompara, seleziona
       {/* una scheda chiusa per ogni altro nome del riquadro: quello che una fonte accetta e il Catalogue of Life no */}
       {gruppiRiquadro.length >= 2 &&
         gruppiRiquadro
-          .filter((g) => chiave(g.nome) !== chiaveScheda && !giaSopra(g))
+          .filter((g) => chiave(g.nome) !== chiaveScheda)
           .map((g) => (
             <AltroTaxon key={'fonte-' + g.nome + '|' + g.aut} a={g} tinta="gialla" colKeyQui={t.colKey} antenati={propri} onElenco={onElenco} onCompara={onCompara} />
           ))}
@@ -202,6 +232,7 @@ export default function Scheda({ t, apertaSubito, onElenco, onCompara, seleziona
 // Scheda CHIUSA di un altro taxon, a cui alcuni sinonimi portano secondo certe fonti: nome, famiglia, chi lo accetta e il pulsante per aprirla
 function AltroTaxon({ a, colKeyQui, onElenco, onCompara, tinta = 'rossa', antenati = [] }) {
   const { tr } = useLingua();
+  useSyncExternalStore(ascolta, () => VERSIONE, () => 0); // si ridisegna quando un'altra scheda si apre o si chiude
   const [stato, setStato] = useState('chiusa'); // chiusa | carico | aperta | stessa | manca
   const [taxa, setTaxa] = useState([]);
   // un nome che il Catalogue of Life accetta si apre con la sua scheda; uno che accettano solo altre fonti, con la scheda «secondo quella fonte»
@@ -246,7 +277,8 @@ function AltroTaxon({ a, colKeyQui, onElenco, onCompara, tinta = 'rossa', antena
       </p>
       {a.fam && <p className="text-sm text-gray-600">{tr('sc_famiglia', { f: a.fam })}</p>}
       <p className="text-xs text-gray-600">{tr('td_accettato', { lista: a.fonti.join(', ') })}</p>
-      {stato === 'chiusa' && (
+      {stato === 'chiusa' && apertaInPagina(a.nome, a.aut) && <p className="mt-2 text-sm text-gray-500">{tr('td_gia')}</p>}
+      {stato === 'chiusa' && !apertaInPagina(a.nome, a.aut) && (
         <div className="mt-2 flex flex-wrap gap-2">
           {onCompara && (
             <button type="button" onClick={compara} disabled={attesa} className="rounded border border-gray-400 px-3 py-1 text-sm font-semibold text-gray-700 hover:border-amber-500">

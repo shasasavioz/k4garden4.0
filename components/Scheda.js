@@ -98,7 +98,9 @@ export default function Scheda({ t, apertaSubito, onElenco, onCompara, seleziona
   const figli = t.figli || [];
   const elevate = t.elevate || [];
   const etichette = (t.daCandidati || []).filter((e) => String(e).replace(/ \(sinonimo secondo (?:GBIF Backbone|WCVP \(Kew\))\)$/, '') !== t.nomeCompleto); // non ripetere il nome della scheda stessa
-  const daCercare = sinonimi.filter((x) => x.cercabile).map((x) => x.nome).slice(0, MASSIMO_SINONIMI_CERCATI);
+  // sinonimi con asterisco rosso (un'altra fonte li porta a un altro taxon): i loro testi vanno nella scheda di quell'altro nome, non qui
+  const escludiSin = sinonimi.filter((x) => x.cercabile && sinonimiAltrove.has(chiave(x.nome))).map((x) => x.nome);
+  const daCercare = sinonimi.filter((x) => x.cercabile && !escludiSin.includes(x.nome)).map((x) => x.nome).slice(0, MASSIMO_SINONIMI_CERCATI);
   const etichettaStato = (x) =>
     x.stato === 'MISAPPLIED' ? tr('st_misapplied') : x.stato === 'AMBIGUOUS_SYNONYM' ? tr('st_ambiguous') : x.stato === 'PROPARTE_SYNONYM' ? tr('st_proparte') : '';
 
@@ -206,7 +208,7 @@ export default function Scheda({ t, apertaSubito, onElenco, onCompara, seleziona
       {t.erroreSinonimi && <p className="mt-1 text-xs text-gray-400">{tr('sc_err_sin', { e: t.erroreSinonimi })}</p>}
 
       {aperta ? (
-        <Caratteri key={t.colKey} colKey={t.colKey} sinonimiDaCercare={daCercare} />
+        <Caratteri key={t.colKey} colKey={t.colKey} sinonimiDaCercare={daCercare} escludi={escludiSin} />
       ) : (
         <button type="button" onClick={() => setAperta(true)} className="mt-4 rounded border border-green-800 px-3 py-1 text-sm text-green-800">
           {tr('sc_mostra')}

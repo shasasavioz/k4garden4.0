@@ -215,9 +215,8 @@ export async function GET(richiesta) {
     const peso = (x) => (x.stato === 'HOMOTYPIC_SYNONYM' ? 0 : x.cercabile ? 1 : 2);
     const s = { ...s0 };
     const nom = t.rango === 'SPECIES' ? (s0.figli || []).find((x) => { const p = String(x.nome || '').split(' '); return p.length === 4 && p[3] === p[1]; }) : null;
-    if (nom) {
-      const pn = nom.nome.split(' ');
-const sNom = await sinonimiDi({ nome: pn[0] + ' ' + pn[1] + ' ' + pn[3], nomeCompleto: nom.nome, colKey: null });
+        if (nom && nom.key != null) {
+      const sNom = await sinonimiDi({ nome: nom.nome, nomeCompleto: nom.nome, colKey: null, chiaveGbif: nom.key });
       if (!sNom.errore && sNom.sinonimi.length) {
         const visti = new Set((s0.sinonimi || []).map((x) => x.nomeCompleto));
         s.sinonimi = [...(s0.sinonimi || []), ...sNom.sinonimi.filter((x) => !visti.has(x.nomeCompleto))];

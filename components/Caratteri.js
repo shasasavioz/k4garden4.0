@@ -5,7 +5,8 @@ import { useLingua } from '../lib/i18n';
 import { useTraduzioni } from '../lib/useTraduzioni';
 
 // Caratteri di un taxon, letti dal database (se mancano, si preparano la prima volta: ci vuole qualche secondo).
-export default function Caratteri({ colKey, sinonimiDaCercare = [] }) {
+export default function Caratteri({ colKey, sinonimiDaCercare = [], escludi = [] }) {
+  const esc = escludi.length ? '&escludi=' + encodeURIComponent(escludi.join('|')) : '';
   const { tr } = useLingua();
   const [stato, setStato] = useState('carico'); // carico | fatto | vuoto | errore
   const [lista, setLista] = useState([]);
@@ -23,12 +24,12 @@ export default function Caratteri({ colKey, sinonimiDaCercare = [] }) {
     async function carica() {
       setStato('carico');
       try {
-        let r = await fetch('/api/caratteri?col=' + encodeURIComponent(colKey));
+        let r = await fetch('/api/caratteri?col=' + encodeURIComponent(colKey) + esc);
         let d = await r.json();
         if (r.status === 409) {
           // nessun testo salvato: prima si raccolgono le fonti, poi si riprova
           await fetch('/api/fonti?col=' + encodeURIComponent(colKey));
-          r = await fetch('/api/caratteri?col=' + encodeURIComponent(colKey));
+          r = await fetch('/api/caratteri?col=' + encodeURIComponent(colKey) + esc);
           d = await r.json();
         }
         if (annullato) return;
@@ -57,7 +58,7 @@ export default function Caratteri({ colKey, sinonimiDaCercare = [] }) {
         async function aggiorna() {
           setAvanzamento(tr('ca_nuovo'));
           try {
-            const r2 = await fetch('/api/caratteri?col=' + encodeURIComponent(colKey) + '&rifai=1');
+            const r2 = await fetch('/api/caratteri?col=' + encodeURIComponent(colKey) + esc + '&rifai=1');
             const d2 = await r2.json();
             if (!annullato && (d2.caratteri || []).length) {
               setLista(d2.caratteri);
@@ -118,7 +119,7 @@ export default function Caratteri({ colKey, sinonimiDaCercare = [] }) {
     return () => {
       annullato = true;
     };
-  }, [colKey]);
+  }, [colKey, esc]);
 
   const etichettaOrgano = (o) => {
     const k = 'o_' + String(o || '').toLowerCase();

@@ -24,7 +24,9 @@ export async function GET(richiesta) {
   if (!taxon) return NextResponse.json({ errore: 'Taxon non trovato in "taxa". Cercalo prima con /api/cerca.' }, { status: 404 });
 
   const genere = taxon.nome_accettato.split(' ')[0];
-  const sinonimi = (taxon.dati?.sinonimi || []).filter((x) => x.cercabile).map((x) => x.nome);
+  const escludi = (parametri.get('escludi') || '').split('|').map((x) => x.trim().toLowerCase()).filter(Boolean);
+const daEscludere = (titolo) => { const tx = String(titolo || '').toLowerCase(); return escludi.some((n) => tx.includes('[sin. ' + n + ']') || tx.includes('«' + n + '»')); };
+const sinonimi = (taxon.dati?.sinonimi || []).filter((x) => x.cercabile && !escludi.includes(String(x.nome).toLowerCase())).map((x) => x.nome);
 
   const leggi = async (esteso = false) => {
     const { data, error } = await supabaseServer
@@ -33,7 +35,9 @@ export async function GET(richiesta) {
       .eq('taxon_id', taxon.id)
       .eq('esteso', esteso)
       .order('creato_il', { ascending: true });
-    return { data: data || [], error };
+    const tutti = data || [];
+const tenuti = tutti.filter((c) => !daEscludere(c.fonti_testi?.titolo));
+return { data: tenuti, error, tolti: tutti.length - tenuti.length };
   };
 
   // COMPARA: i caratteri della scheda + tutti gli altri che si trovano nei testi già salvati (si calcolano la prima volta, poi sono salvati)
@@ -91,21 +95,28 @@ export async function GET(richiesta) {
   }
 
   if (!rifai) {
-    const { data, error } = await leggi();
+    const { data, error, tolti } = await leggi();
     if (error) return NextResponse.json({ errore: error.message }, { status: 500 });
-    if (data.length > 0) {
+    if (data.length > 0 && !tolti) {
       const pronti = data.map((c) => ({ ...c, fonte: c.fonti_testi?.titolo || null }));
       return NextResponse.json({ taxon: taxon.nome_accettato, dallaCache: true, caratteri: await applicaDisegni(supabaseServer, genere, pronti, taxon.famiglia) });
     }
   }
 
-  const { data: righe, error: erroreTesti } = await supabaseServer
+  const { data: righeTutte, error: erroreTesti } = await supabaseServer
+    .from('fonti_testi')
+    .select('id, doc_id, titolo, url, testo')
+    .eq('taxon_id', taxon.id)
+    .eq('stato', 'approvato')
+    .not('testo', 'is', null);
+    const { data: righeTutte, error: erroreTesti } = await supabaseServer
     .from('fonti_testi')
     .select('id, doc_id, titolo, url, testo')
     .eq('taxon_id', taxon.id)
     .eq('stato', 'approvato')
     .not('testo', 'is', null);
   if (erroreTesti) return NextResponse.json({ errore: erroreTesti.message }, { status: 500 });
+  const righe = (righeTutte || []).filter((r) => !daEscludere(r.titolo));
   if (!righe || righe.length === 0) {
     return NextResponse.json({ errore: 'Nessun testo approvato per questo taxon. Prima apri /api/fonti?col=' + col }, { status: 409 });
   }

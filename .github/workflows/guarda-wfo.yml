@@ -1,0 +1,26 @@
+name: Guarda il file di WFO
+
+# Solo per guardare cosa c'è dentro il file di World Flora Online (dicembre 2026). Non salva niente e non usa chiavi.
+on: workflow_dispatch
+
+jobs:
+  guarda:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Scarico il file e guardo dentro
+        run: |
+          set -e
+          curl -L --fail --retry 3 -o wfo.zip "https://zenodo.org/records/25488478/files/_DwC_backbone_R.zip?download=1"
+          ls -l wfo.zip
+          echo "9b887f3505374d0c3a9be9881a3f739c  wfo.zip" | md5sum -c -
+          unzip -l wfo.zip
+          mkdir x
+          cd x
+          unzip -q ../wfo.zip
+          echo "=== meta.xml"
+          find . -name 'meta.xml' -exec head -c 4000 {} \;
+          find . -type f | while read -r f; do
+            echo "=== $f"
+            wc -l "$f"
+            head -n 4 "$f" | cut -c1-700
+          done

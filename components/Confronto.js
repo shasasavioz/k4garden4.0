@@ -116,6 +116,14 @@ function chiaveRiga(c) {
   return organoRiga(c) + '--' + aspetto(c);
 }
 
+const numeri = (x) => (String(x || '').match(/\d+(?:[.,]\d+)?/g) || []).join('-');
+const firma = (c) => (c.chiave ? String(c.chiave).toLowerCase() : pulisci(c.dettaglio)) + '#' + numeri(c.dettaglio);
+function sonoUguali(r) {
+  const fa = new Set(r.a.map(firma));
+  const fb = new Set(r.b.map(firma));
+  return fa.size === fb.size && [...fa].every((x) => fb.has(x));
+}
+
 function costruisciRighe(listaA, listaB) {
   const righe = new Map();
   const aggiungi = (lista, lato) => {
@@ -218,9 +226,12 @@ export default function Confronto({ a, b, onChiudi }) {
 
   // si mostra SOLO quello che si può confrontare (stesso organo e stesso aspetto in tutte e due); il resto sta in una sezione chiusa
   const tutteRighe = costruisciRighe(lati.a.caratteri, lati.b.caratteri);
-  const righe = tutteRighe.filter((r) => r.a.length && r.b.length);
-  const soloUna = tutteRighe.length - righe.length;
+  const comuni = tutteRighe.filter((r) => r.a.length && r.b.length);
+  const righe = comuni.filter((r) => !sonoUguali(r));
+  const uguali = comuni.length - righe.length;
+  const soloUna = tutteRighe.length - comuni.length;
   const insieme = righe.length;
+  const frase = (k, it, v) => { const x = tr(k, v); return x === k ? it : x; };
   const finito = lati.a.finito && lati.b.finito;
 
   return (
@@ -253,9 +264,10 @@ export default function Confronto({ a, b, onChiudi }) {
               {lati.b.nota && <span>{tr('cf_seconda')}: {lati.b.nota}</span>}
             </p>
           )}
-          {insieme > 0 && (
+                   {insieme > 0 && (
             <p className="text-xs text-gray-600">
-              {(insieme === 1 ? tr('cf_asp1', { n: insieme }) : tr('cf_aspn', { n: insieme })) + tr('cf_asp_nota')}
+              {insieme === 1 ? frase('cf_div1', 'Un aspetto in cui le due schede dicono cose diverse.') : frase('cf_divn', insieme + ' aspetti in cui le due schede dicono cose diverse.', { n: insieme })}
+              {uguali > 0 ? ' ' + (uguali === 1 ? frase('cf_ug1', 'Un altro aspetto è uguale nelle due schede e non lo mostro.') : frase('cf_ugn', uguali + ' altri aspetti sono uguali nelle due schede e non li mostro.', { n: uguali })) : ''}
             </p>
           )}
           {righe.map((r) => (
@@ -270,7 +282,7 @@ export default function Confronto({ a, b, onChiudi }) {
               </div>
             </div>
           ))}
-          {finito && insieme === 0 && <p className="text-sm italic text-gray-500">{tr('cf_nessun_comune')}</p>}
+                    {finito && insieme === 0 && <p className="text-sm italic text-gray-500">{uguali > 0 ? frase('cf_nessuna_diff', 'Negli aspetti che le due schede hanno in comune non trovo differenze.') : tr('cf_nessun_comune')}</p>}
           {finito && soloUna > 0 && (
             <p className="pt-1 text-[10px] text-gray-500">
               {soloUna === 1 ? tr('cf_solo1') : tr('cf_solon', { n: soloUna })}

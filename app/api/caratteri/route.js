@@ -109,12 +109,6 @@ return { data: tenuti, error, tolti: tutti.length - tenuti.length };
     .eq('taxon_id', taxon.id)
     .eq('stato', 'approvato')
     .not('testo', 'is', null);
-    const { data: righeTutte, error: erroreTesti } = await supabaseServer
-    .from('fonti_testi')
-    .select('id, doc_id, titolo, url, testo')
-    .eq('taxon_id', taxon.id)
-    .eq('stato', 'approvato')
-    .not('testo', 'is', null);
   if (erroreTesti) return NextResponse.json({ errore: erroreTesti.message }, { status: 500 });
   const righe = (righeTutte || []).filter((r) => !daEscludere(r.titolo));
   if (!righe || righe.length === 0) {

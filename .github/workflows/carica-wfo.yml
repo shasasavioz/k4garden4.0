@@ -1,0 +1,32 @@
+name: Carica WFO in Supabase
+
+# Scarica la WFO Plant List da Zenodo, la spezza in un file per genere e la carica nel bucket "wfo" di Supabase Storage.
+# Si lancia a mano, due volte l'anno (giugno e dicembre). Usa i Secrets NEXT_PUBLIC_SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY.
+on:
+  workflow_dispatch:
+    inputs:
+      record:
+        description: "Numero del record Zenodo (dicembre 2026 = 25488478)"
+        default: "25488478"
+      versione:
+        description: "Nome della versione (per ricordarla)"
+        default: "2026-12"
+
+jobs:
+  carica:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - name: Scarico il file di WFO
+        run: |
+          set -e
+          curl -L --fail --retry 3 -o wfo.zip "https://zenodo.org/records/${{ github.event.inputs.record }}/files/_DwC_backbone_R.zip?download=1"
+          ls -l wfo.zip
+          unzip -l wfo.zip
+      - name: Spezzo e carico
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          WFO_VERSIONE: ${{ github.event.inputs.versione }}
+        run: python3 scripts/wfo-carica.py wfo.zip

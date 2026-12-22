@@ -4,7 +4,7 @@
 #   con --prova non carica niente: scrive i file in CARTELLA (per controllare).
 # Chiavi: NEXT_PUBLIC_SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY dai Secrets di GitHub (mai scritte nel codice).
 # Ogni file «<genere>.json.gz» contiene: "n" = i nomi di quel genere (id, nome, autore, rango, stato A/S/U, stato nomenclaturale,
-# codice IPNI, id e nome del nome accettato) e "s" = per ogni nome accettato di quel genere, i suoi sinonimi secondo WFO.
+# codice IPNI, id e nome del nome accettato), "f" = la famiglia del genere e "s" = per ogni nome accettato di quel genere, i suoi sinonimi secondo WFO.
 import csv, gzip, io, json, os, re, sys, time, unicodedata, zipfile, collections, urllib.request, urllib.error
 from concurrent.futures import ThreadPoolExecutor
 
@@ -30,15 +30,17 @@ def leggi(percorso_zip):
                 genere = r['genus'] or nome.split(' ')[0]
                 ipni = r['scientificNameID'].rsplit(':', 1)[-1] if r['scientificNameID'] else ''
                 righe[r['taxonID']] = (nome, r['scientificNameAuthorship'], r['taxonRank'][:4], STATO.get(r['taxonomicStatus'], 'U'),
-                                       r['nomenclaturalStatus'][:3], ipni, r['acceptedNameUsageID'], genere)
+                                       r['nomenclaturalStatus'][:3], ipni, r['acceptedNameUsageID'], genere, r['family'])
     return righe
 
 
 def costruisci(righe):
-    gruppi = collections.defaultdict(lambda: {'n': [], 's': collections.defaultdict(list)})
-    for tid, (nome, aut, rango, stato, nomst, ipni, acc_id, genere) in righe.items():
+    gruppi = collections.defaultdict(lambda: {'n': [], 's': collections.defaultdict(list), 'f': collections.Counter()})
+    for tid, (nome, aut, rango, stato, nomst, ipni, acc_id, genere, famiglia) in righe.items():
         acc = righe.get(acc_id) if acc_id else None
         acc_nome = (acc[0] + ' ' + acc[1]).strip() if acc else ''
+        if famiglia:
+            gruppi[slug(genere)]['f'][famiglia] += 1
         gruppi[slug(genere)]['n'].append([tid, nome, aut, rango, stato, nomst, ipni, acc_id if acc else '', acc_nome])
         if acc:
             gruppi[slug(acc[7])]['s'][acc_id].append([nome, aut, nomst, ipni, stato])
@@ -73,7 +75,7 @@ def main():
 
     def pronto(k):
         v = gruppi[k]
-        d = json.dumps({'n': v['n'], 's': v['s']}, ensure_ascii=False, separators=(',', ':')).encode()
+        d = json.dumps({'f': (v['f'].most_common(1) or [('', 0)])[0][0], 'n': v['n'], 's': v['s']}, ensure_ascii=False, separators=(',', ':')).encode()
         return gzip.compress(d, 6)
 
     if prova:

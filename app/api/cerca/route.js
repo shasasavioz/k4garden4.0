@@ -205,12 +205,24 @@ export async function GET(richiesta) {
   // sinonimi di ciascun taxon accettato
   const conSinonimi = await aGruppi(taxa, 5, async (t) => {
     const binomio = String(t.nome || '').split(/\s+/).slice(0, 2).join(' ');
-    const [s, e, d, g] = await Promise.all([
+        const [s0, e, d, g] = await Promise.all([
       sinonimiDi(t),
       specieElevate(t),
       process.env.DRYADES_ATTIVO === '1' && binomio.includes(' ') ? auctPerNome(binomio) : Promise.resolve(null),
       binomio.includes(' ') ? auctDaGBIF(binomio, t.rango === 'SPECIES' ? t.autore || '' : null) : Promise.resolve(null),
     ]);
+       // i sinonimi del Catalogue of Life stanno spesso sulla sottospecie nominale (es. Potentilla anserina L. sotto Argentina anserina subsp. anserina): si aggiungono a quelli della specie
+    const peso = (x) => (x.stato === 'HOMOTYPIC_SYNONYM' ? 0 : x.cercabile ? 1 : 2);
+    const s = { ...s0 };
+    const nom = t.rango === 'SPECIES' ? (s0.figli || []).find((x) => { const p = String(x.nome || '').split(' '); return p.length === 4 && p[3] === p[1]; }) : null;
+    if (nom) {
+      const sNom = await sinonimiDi({ nome: nom.nome, nomeCompleto: nom.nome, colKey: null });
+      if (!sNom.errore && sNom.sinonimi.length) {
+        const visti = new Set((s0.sinonimi || []).map((x) => x.nomeCompleto));
+        s.sinonimi = [...(s0.sinonimi || []), ...sNom.sinonimi.filter((x) => !visti.has(x.nomeCompleto))];
+        s.sinonimi.sort((a, b) => peso(a) - peso(b));
+      }
+    }
     return { t, s, e, d, g };
   });
 

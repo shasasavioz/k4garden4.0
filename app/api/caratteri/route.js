@@ -25,7 +25,10 @@ export async function GET(richiesta) {
 
   const genere = taxon.nome_accettato.split(' ')[0];
   const escludi = (parametri.get('escludi') || '').split('|').map((x) => x.trim().toLowerCase()).filter(Boolean);
-const daEscludere = (titolo) => { const tx = String(titolo || '').toLowerCase(); return escludi.some((n) => tx.includes('[sin. ' + n + ']') || tx.includes('«' + n + '»')); };
+const infra = /\s(subsp|ssp|var|f)\.\s/i.test(taxon.nome_accettato) && !/^(\S+) (\S+) (subsp|ssp|var|f)\.? \2$/i.test(taxon.nome_accettato);
+const binomiAmmessi = new Set((taxon.dati?.sinonimi || []).map((x) => String(x.nome || '').toLowerCase()));
+const eDiSpecie = (titolo) => infra && [...String(titolo || '').matchAll(/«([^»]+)»/g)].some((m) => { const n = m[1].trim().toLowerCase(); return n.split(/\s+/).length === 2 && !binomiAmmessi.has(n); });
+const daEscludere = (titolo) => { const tx = String(titolo || '').toLowerCase(); return escludi.some((n) => tx.includes('[sin. ' + n + ']') || tx.includes('«' + n + '»')) || eDiSpecie(titolo); };
 const sinonimi = (taxon.dati?.sinonimi || []).filter((x) => x.cercabile && !escludi.includes(String(x.nome).toLowerCase())).map((x) => x.nome);
 
   const leggi = async (esteso = false) => {
